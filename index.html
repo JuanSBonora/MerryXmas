@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Árbol ASCII</title>
+  <meta name="description" content="Árbol de Navidad 3D en caracteres ASCII.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%84%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+</head>
+<body>
+  <canvas id="c" aria-label="Árbol de Navidad en ASCII girando en 3D"></canvas>
+  <div class="hud tr" id="timer">● t 00.00s</div>
+  <div class="hud bl" id="stats"></div>
+  <div class="bar">
+    <span class="file">christmas_tree.js</span>
+    <button id="bPause" aria-pressed="true" title="Espacio">Pausa</button>
+    <button id="bLights" aria-pressed="true" title="L">Luces</button>
+    <button id="bSnow" aria-pressed="true" title="N">Nieve</button>
+    <button id="bReplay" title="R">Reiniciar</button>
+    <span class="hint status">arrastra para girar</span>
+    <span class="sp"></span>
+    <span class="status" id="fps"><span class="dot">●</span> en marcha 60 fps</span>
+  </div>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
