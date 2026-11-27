@@ -2,8 +2,7 @@
 
 // Arriba, en grande (una línea por elemento).
 export const MENSAJE = [
-  '¡FELIZ NAVIDAD ROCÍO!',
-  'TE QUIERO MUCHO ♥',
+  'ROCÍO, ¡TE QUIERO MUCHO! ♥',
 ];
 
 // Debajo del mensaje grande.

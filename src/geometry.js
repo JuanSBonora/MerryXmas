@@ -29,7 +29,7 @@ for (let i = 0; i < 2000; i++) {
   P.push({x:Math.cos(phi)*rr, y, z:Math.sin(phi)*rr, phi, rel:rr/0.055, k:R(), type:4, gy:y});
 }
 // nieve en el suelo
-for (let i = 0; i < 2800; i++) {
+for (let i = 0; i < 4200; i++) {
   const phi = R()*TAU, rr = 0.07 + 0.62*Math.sqrt(R());
   P.push({x:Math.cos(phi)*rr, y:-0.03, z:Math.sin(phi)*rr, phi, rel:rr, k:R(), type:5, gy:0});
 }

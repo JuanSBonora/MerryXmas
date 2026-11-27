@@ -40,8 +40,15 @@ function resize(){
     bgStars.push({c:(r2()*cols)|0, r:(r2()*rows)|0, ch: v < .5 ? '.' : v < .85 ? '+' : '*', ph:r2()*TAU, sp:0.5+r2()*2});
   }
   flakes = [];
-  const nf = Math.round(W*H/9000);
-  for (let i = 0; i < nf; i++) flakes.push({x:r2()*W, y:r2()*H, v:12+r2()*28, d:r2()*TAU, ch: r2()<.7?'.':'*'});
+  // nieve en capas: z cerca de 0 = copos lejanos (chicos, tenues, lentos); cerca de 1 = cercanos
+  const nf = Math.round(W*H/3200);
+  for (let i = 0; i < nf; i++) {
+    const z = r2();
+    const ch = z > 0.8 ? (r2() < .5 ? '*' : '+') : z > 0.45 ? (r2() < .6 ? "'" : '.') : '.';
+    flakes.push({x:r2()*W, y:r2()*H, z, v:10 + z*42 + r2()*8, d:r2()*TAU, sw:4 + z*10, ch,
+                 col:`rgba(232,240,248,${(0.3 + z*0.6).toFixed(2)})`});
+  }
+  flakes.sort((a, b) => a.z - b.z);     // los lejanos se dibujan primero
 }
 
 const ease = x => 1 - Math.pow(1 - x, 3);
@@ -203,8 +210,11 @@ function frame(now){
   // texto de felicitación
   if (textA > 0) {
     const TC = ['#ff4d5e', '#ffd34d', '#4fe07f'];
-    const beat = 0.5 + 0.5 * Math.sin(t * 6);
-    const heart = `rgb(255,${60 + Math.round(60*beat)},${90 + Math.round(40*beat)})`;
+    // latido "pum-pum": dos golpes seguidos y una pausa, cada 1.1 s
+    const hp = (t % 1.1) / 1.1;
+    const thump = (c, w) => Math.exp(-(((hp - c) / w) ** 2));
+    const beat = Math.min(1, thump(0.08, 0.05) + 0.7 * thump(0.28, 0.06));
+    const heart = `rgb(255,${50 + Math.round(70*beat)},${80 + Math.round(50*beat)})`;
     // dibuja una línea centrada, letra por letra, con tamaño y fila propios
     const drawLine = (msg, size, yPx, shown, n0) => {
       ctx.font = `bold ${size}px ${FONT}`;
@@ -215,7 +225,17 @@ function frame(now){
         if (msg[q] === ' ') continue;
         let col = TC[(n + Math.floor(t * 2)) % 3]; n++;
         ctx.shadowBlur = size * 0.6;
-        if (msg[q] === '♥') { col = heart; ctx.shadowBlur = size * (0.8 + beat); }
+        if (msg[q] === '♥') {
+          // el corazón crece en cada golpe y vuelve a su tamaño, centrado en su lugar
+          const hs = size * (1 + 0.5 * beat);
+          ctx.save();
+          ctx.font = `bold ${hs}px ${FONT}`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = heart; ctx.shadowColor = heart; ctx.shadowBlur = size * (0.6 + 1.4 * beat);
+          ctx.fillText('♥', x0 + q*adv + adv/2, yPx + size/2); letters++;
+          ctx.restore();
+          continue;
+        }
         ctx.fillStyle = col; ctx.shadowColor = col;
         ctx.fillText(msg[q], x0 + q*adv, yPx); letters++;
       }
@@ -264,14 +284,15 @@ function frame(now){
 
   // nieve cayendo
   if (snowOn) {
-    ctx.fillStyle = 'rgba(230,238,245,0.7)';
     for (const f of flakes) {
       if (!paused) {
         f.y += f.v * dt; f.d += dt;
-        f.x += Math.sin(f.d) * 8 * dt;
+        f.x += Math.sin(f.d) * f.sw * dt;
         if (f.y > availH) { f.y = -10; f.x = Math.random() * W; }
+        if (f.x < 0) f.x += W; else if (f.x > W) f.x -= W;
       }
       const c = (f.x / cw) | 0, r = (f.y / chh) | 0;
+      ctx.fillStyle = f.col;
       ctx.fillText(f.ch, c*cw, r*chh);
     }
   }
@@ -281,14 +302,12 @@ function frame(now){
 }
 
 // --- HUD
-const elT = document.getElementById('timer'), elS = document.getElementById('stats'), elF = document.getElementById('fps');
+const elT = document.getElementById('timer'), elF = document.getElementById('fps');
 let hudAt = 0;
 function hud(a, letters, lit){
   const now = performance.now();
   if (now - hudAt < 120) return; hudAt = now;
   elT.textContent = `● t ${t.toFixed(2).padStart(5,'0')}s`;
-  const deg = ((a * 180 / Math.PI) % 360 + 360) % 360;
-  elS.innerHTML = `rotación <b>${deg.toFixed(2)}°</b>   luces <b>${lit}</b>\nletras   <b>${letters.toLocaleString('es-MX')}</b>`;
   elF.innerHTML = `<span class="dot">●</span> ${paused ? 'en pausa' : 'en marcha'} ${Math.round(fps)} fps`;
 }
 
