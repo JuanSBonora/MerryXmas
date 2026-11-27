@@ -17,6 +17,7 @@ let bgStars = [], flakes = [];
 let t = reduce ? 10 : 0, angle = 0.4, dragA = 0, last = performance.now();
 let paused = false, lightsOn = true, snowOn = !reduce, fps = 60;
 const spin = reduce ? 0.12 : 0.42;
+let waiting = true;   // hasta que se toca "Toca para empezar", el árbol no crece
 
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -57,7 +58,7 @@ const clamp = (x,a,b) => x < a ? a : x > b ? b : x;
 function frame(now){
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   fps += ((dt > 0 ? 1/dt : 60) - fps) * 0.05;
-  if (!paused) { t += dt; angle += spin * dt; }
+  if (!paused) { if (!waiting) t += dt; angle += spin * dt; }
   const a = angle + dragA, ca = Math.cos(a), sa = Math.sin(a);
   const pitch = 0.14, cp = Math.cos(pitch), sp = Math.sin(pitch);
   const availH = H - 46;
@@ -297,8 +298,65 @@ function frame(now){
     }
   }
 
+  // fuegos artificiales
+  if (rockets.length || sparks.length) drawFireworks(paused ? 0 : dt);
+
+  // la canción está recortada a 60 s: entra suave (1.5 s) y se desvanece al final (3 s) antes de repetirse
+  if (!audio.paused) {
+    const d = audio.duration || 60, ct = audio.currentTime;
+    audio.volume = 0.85 * clamp(Math.min(ct / 1.5, (d - ct) / 3), 0, 1);
+  }
+
   hud(a, letters, lit);
   requestAnimationFrame(frame);
+}
+
+// --- fuegos artificiales: cohetes que suben y estallan en chispas de caracteres
+const FW_COL = ['#ff4052', '#ffd84a', '#4aa8ff', '#ff6ad5', '#5cf590', '#fff3cc', '#ff9a3c'];
+const rockets = [], sparks = [];
+const pick = arr => arr[(Math.random() * arr.length) | 0];
+function launchFireworks(n = 7){
+  const availH = H - 46;
+  for (let i = 0; i < n; i++) {
+    rockets.push({ x: W * (0.1 + 0.8 * Math.random()), y: availH, ty: availH * (0.08 + 0.35 * Math.random()),
+      v: availH * (0.9 + 0.4 * Math.random()), delay: i * 0.28 + Math.random() * 0.15,
+      col: pick(FW_COL), col2: pick(FW_COL) });
+  }
+}
+function burst(r){
+  const n = 70 + ((Math.random() * 40) | 0), base = (H - 46) * (0.16 + Math.random() * 0.1);
+  for (let i = 0; i < n; i++) {
+    const ang = Math.random() * TAU, sp = base * (0.35 + 0.65 * Math.sqrt(Math.random()));
+    const life = 1.3 + Math.random() * 0.9;
+    sparks.push({ x: r.x, y: r.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life, max: life,
+      col: Math.random() < 0.7 ? r.col : r.col2 });
+  }
+}
+function drawFireworks(dt){
+  const g = (H - 46) * 0.25, drag = Math.pow(0.35, dt);   // gravedad y frenado del aire
+  ctx.save();
+  ctx.font = `bold ${fs}px ${FONT}`;
+  for (let i = rockets.length - 1; i >= 0; i--) {
+    const r = rockets[i];
+    if (r.delay > 0) { r.delay -= dt; continue; }
+    r.y -= r.v * dt;
+    const c = (r.x / cw) | 0, rr = (r.y / chh) | 0;
+    ctx.fillStyle = '#ffe6a3'; ctx.fillText('|', c * cw, rr * chh);
+    ctx.fillStyle = 'rgba(255,190,110,0.55)'; ctx.fillText("'", c * cw, (rr + 1) * chh);
+    if (r.y <= r.ty) { burst(r); rockets.splice(i, 1); }
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.life -= dt;
+    if (s.life <= 0) { sparks.splice(i, 1); continue; }
+    s.vx *= drag; s.vy = s.vy * drag + g * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    const k = s.life / s.max;
+    ctx.globalAlpha = Math.min(1, k * 1.6);
+    ctx.fillStyle = s.col;
+    ctx.fillText(k > 0.66 ? '*' : k > 0.33 ? '+' : '.', ((s.x / cw) | 0) * cw, ((s.y / chh) | 0) * chh);
+  }
+  ctx.restore();
 }
 
 // --- HUD
@@ -321,14 +379,51 @@ const sync = () => {
 bPause.onclick = () => { paused = !paused; sync(); };
 bLights.onclick = () => { lightsOn = !lightsOn; sync(); };
 bSnow.onclick = () => { snowOn = !snowOn; sync(); };
-bReplay.onclick = () => { t = 0; paused = false; sync(); };
+bReplay.onclick = () => { t = 0; paused = false; restartAudio(); sync(); };
+
+// --- música: se intenta reproducir al cargar; si el navegador lo bloquea, se pide un toque
+const audio = new Audio('./george_michael_careless_whisper.mp3');
+audio.loop = true;
+audio.volume = 0.85;
+const bMusic = document.getElementById('bMusic');
+const startScreen = document.getElementById('startScreen'), bStart = document.getElementById('bStart');
+function restartAudio(){
+  audio.currentTime = 0;
+  if (!audio.muted) audio.play().catch(() => {});
+}
+// inicio: "Toca para empezar" al centro; con el primer toque o tecla desaparece,
+// arranca la música y el árbol empieza a crecer desde cero (los navegadores piden ese toque para el sonido)
+function begin(){
+  if (!waiting) return;
+  waiting = false;
+  startScreen.hidden = true;
+  removeEventListener('pointerdown', begin);
+  removeEventListener('keydown', begin);
+  t = 0;
+  restartAudio();
+}
+function showStart(){
+  startScreen.hidden = false;
+  addEventListener('pointerdown', begin);
+  addEventListener('keydown', begin);
+}
+bStart.onclick = begin;
+document.getElementById('bFire').onclick = () => launchFireworks();
+bMusic.onclick = () => {
+  audio.muted = !audio.muted;
+  if (!audio.muted && audio.paused) audio.play().catch(() => {});
+  bMusic.setAttribute('aria-pressed', !audio.muted);
+};
 addEventListener('keydown', e => {
+  if (waiting) return;   // la primera tecla solo sirve para empezar
   if (e.target.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
   const k = e.key.toLowerCase();
   if (k === ' ') { e.preventDefault(); bPause.click(); }
   else if (k === 'l') bLights.click();
   else if (k === 'n') bSnow.click();
   else if (k === 'r') bReplay.click();
+  else if (k === 'm') bMusic.click();
+  else if (k === 'f') launchFireworks();
 });
 let dragX = null;
 cv.addEventListener('pointerdown', e => { dragX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
@@ -337,7 +432,7 @@ const end = () => { dragX = null; cv.classList.remove('drag'); };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 addEventListener('resize', resize);
 
-const start = () => { resize(); sync(); last = performance.now(); requestAnimationFrame(frame); };
+const start = () => { resize(); sync(); showStart(); last = performance.now(); requestAnimationFrame(frame); };
 if (document.fonts && document.fonts.load) {
   Promise.race([document.fonts.load(`14px "JetBrains Mono"`), new Promise(r => setTimeout(r, 1200))]).then(start, start);
 } else start();

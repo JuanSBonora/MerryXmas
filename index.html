@@ -18,10 +18,16 @@
     <button id="bPause" aria-pressed="true" title="Espacio">Pausa</button>
     <button id="bLights" aria-pressed="true" title="L">Luces</button>
     <button id="bSnow" aria-pressed="true" title="N">Nieve</button>
+    <button id="bMusic" aria-pressed="true" title="M">Música</button>
+    <button id="bFire" title="F">Fuegos artificiales</button>
     <button id="bReplay" title="R">Reiniciar</button>
     <span class="hint status">arrastra para girar</span>
     <span class="sp"></span>
     <span class="status" id="fps"><span class="dot">●</span> en marcha 60 fps</span>
+  </div>
+  <!-- pantalla de inicio: desaparece con el primer toque y arranca la música -->
+  <div class="start" id="startScreen" hidden>
+    <button id="bStart">♥ Toca para empezar</button>
   </div>
   <script type="module" src="./src/main.js"></script>
 </body>
