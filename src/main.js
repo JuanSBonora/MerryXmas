@@ -22,7 +22,7 @@ function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 2);
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr);
-  fs = Math.max(7, Math.min(14, Math.round(Math.min(W/105, H/66))));
+  fs = Math.max(5, Math.min(10, Math.round(Math.min(W/165, H/100))));   // celdas chicas = más definición
   ctx.setTransform(dpr,0,0,dpr,0,0);
   ctx.font = `${fs}px ${FONT}`;
   cw = ctx.measureText('M').width || fs*0.6;
@@ -34,7 +34,7 @@ function resize(){
   // estrellas de fondo
   const r2 = rng(7);
   bgStars = [];
-  const n = Math.round(N * 0.022);
+  const n = Math.round(N * 0.009);
   for (let i = 0; i < n; i++) {
     const v = r2();
     bgStars.push({c:(r2()*cols)|0, r:(r2()*rows)|0, ch: v < .5 ? '.' : v < .85 ? '+' : '*', ph:r2()*TAU, sp:0.5+r2()*2});
@@ -90,16 +90,16 @@ function frame(now){
     if (zz < zb[idx]) {
       zb[idx] = zz; ty[idx] = tp; pidb[idx] = i;
       // iluminación: normal hacia afuera rotada, luz arriba-izquierda-frente
-      const nx = Math.cos(p.phi + a), nz = Math.sin(p.phi + a);
+      const nx = p.cph*ca - p.sph*sa, nz = p.sph*ca + p.cph*sa;   // = cos/sin(phi + a)
       const d = -0.5*nx - 0.72*nz + 0.3;
-      lum[idx] = clamp(0.12 + 0.75*Math.max(0, d)*(0.35 + 0.65*p.rel) + 0.18*(p.gy) + (p.up || 0) - z2*0.25, 0, 1);
+      lum[idx] = clamp(0.22 + 0.72*Math.max(0, d)*(0.35 + 0.65*p.rel) + 0.18*(p.gy) + (p.up || 0) - z2*0.25, 0, 1);
     }
   }
 
   // --- dibujo
   ctx.fillStyle = '#04070a';
   ctx.fillRect(0, 0, W, H);
-  ctx.font = `${fs}px ${FONT}`;
+  ctx.font = `bold ${fs}px ${FONT}`;   // letras gruesas: más color en cada celda
   ctx.textBaseline = 'top';
 
   // estrellas de fondo (solo en celdas vacías)
@@ -133,7 +133,7 @@ function frame(now){
       const j = ((p.k * 97.31 + tick * 0.618) % 1) - 0.5;
       let ci = Math.round(L * (RAMP.length - 1) + j * 3 + (cnt[idx] > 3 ? 1 : 0));
       ci = clamp(ci, 0, RAMP.length - 1);
-      const bi = clamp(Math.round(L * 11 + j * 1.5), 0, 11);
+      const bi = clamp(Math.round(L * 19 + j * 2), 0, 19);
       buckets[bi].push(x, y, RAMP[ci]);
     } else if (tp === 2) {
       const sparkle = ((p.k * 53.7 + tick * 0.37) % 1) > 0.93;
@@ -171,7 +171,7 @@ function frame(now){
   byColor.forEach((arr, col) => flush(arr, col));
   ctx.save();
   ctx.font = `bold ${fs}px ${FONT}`;
-  lights.forEach((arr, i) => { ctx.shadowColor = LCOL[i]; ctx.shadowBlur = fs * 0.9; flush(arr, LCOL[i]); });
+  lights.forEach((arr, i) => { ctx.shadowColor = LCOL[i]; ctx.shadowBlur = fs * 1.3; flush(arr, LCOL[i]); });
   ctx.restore();
 
   // estrella en la punta
@@ -184,15 +184,17 @@ function frame(now){
       ['   #*#   ', ' *#@@@#* ', '  ##@##  ', '  #@#@#  ', '   *#*   ']
     ];
     const fr = frames[Math.floor(t*2.5) % 2];
+    const k2 = 1.7, sfs = fs * k2, scw = cw * k2, sch = chh * k2;   // estrella a mayor escala
+    const sx = c * cw + cw / 2 - 4.5 * scw, sy = r * chh - 3.6 * sch;
     ctx.save();
-    ctx.font = `bold ${fs}px ${FONT}`;
-    ctx.shadowColor = '#ffd166'; ctx.shadowBlur = fs * (1 + pulse);
+    ctx.font = `bold ${sfs}px ${FONT}`;
+    ctx.shadowColor = '#ffd166'; ctx.shadowBlur = sfs * (1 + pulse);
     fr.forEach((line, k) => {
       for (let q = 0; q < line.length; q++) {
         const chq = line[q];
         if (chq === ' ') continue;
         ctx.fillStyle = chq === '@' ? '#fff6d0' : chq === '*' ? `rgba(255,${200 + Math.round(40*pulse)},110,1)` : '#ffcf4d';
-        ctx.fillText(chq, (c - 4 + q)*cw, (r - 3 + k)*chh); letters++;
+        ctx.fillText(chq, sx + q*scw, sy + k*sch); letters++;
       }
     });
     ctx.restore();
@@ -225,7 +227,7 @@ function frame(now){
     // abajo: MERRY CHRISTMAS 2026 (como antes)
     const merry = spaced(SALUDO);
     const rB = Math.min(rows - 1, Math.round((baseY + S*0.075) / chh));
-    drawLine(merry, fs, rB * chh, Math.ceil(merry.length * textA), 0);
+    drawLine(merry, Math.max(11, fs * 1.4), rB * chh, Math.ceil(merry.length * textA), 0);
 
     // arriba: mensaje para Rocío, más grande
     const loveA = clamp((t - 8.4) / 2.2, 0, 1);
@@ -233,7 +235,7 @@ function frame(now){
       const top = MENSAJE.map(spaced);
       ctx.font = `bold 10px ${FONT}`;
       const perPx = ctx.measureText('M').width / 10;            // ancho por px de fuente
-      const big = Math.max(fs, Math.min(fs * 2.2, (W * 0.92) / (Math.max(...top.map(l => l.length)) * perPx)));
+      const big = Math.max(11, Math.min(28, (W * 0.92) / (Math.max(...top.map(l => l.length)) * perPx)));
       const total = top.reduce((n, l) => n + l.length, 0);
       let budget = Math.ceil(total * loveA);
       let y = 22;
@@ -247,7 +249,7 @@ function frame(now){
       const signA = clamp((t - 8.4 - 2.4) / 1.2, 0, 1);
       if (signA > 0) {
         const sig = FIRMA;
-        const ss = Math.max(fs, Math.round(big * 0.6));
+        const ss = Math.max(11, Math.round(big * 0.6));
         ctx.font = `${ss}px ${FONT}`;
         ctx.globalAlpha = signA;
         ctx.fillStyle = '#ffe6a3'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = ss * 0.5;

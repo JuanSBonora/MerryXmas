@@ -16,7 +16,7 @@ const env = y => (1 - y) * 0.40 + 0.015;                   // envolvente suave p
 // tipos: 0 follaje, 2 guirnalda, 3 luz, 4 tronco, 5 suelo
 const P = [];
 // follaje
-for (let i = 0; i < 8000; i++) {
+for (let i = 0; i < 21000; i++) {
   const y = 1 - Math.sqrt(R()) * (1 - Y0);
   const Rm = rmax(y);
   const rel = Math.pow(R(), 0.33);
@@ -24,19 +24,19 @@ for (let i = 0; i < 8000; i++) {
   P.push({x:Math.cos(phi)*rr, y:y - 0.05*rel*rel*(Rm/0.43), z:Math.sin(phi)*rr, phi, rel, k:R(), type:0, gy:y});
 }
 // tronco
-for (let i = 0; i < 900; i++) {
+for (let i = 0; i < 2000; i++) {
   const phi = R()*TAU, rr = 0.055*Math.sqrt(R()), y = -0.02 + R()*(Y0 + 0.04);
   P.push({x:Math.cos(phi)*rr, y, z:Math.sin(phi)*rr, phi, rel:rr/0.055, k:R(), type:4, gy:y});
 }
 // nieve en el suelo
-for (let i = 0; i < 1100; i++) {
+for (let i = 0; i < 2800; i++) {
   const phi = R()*TAU, rr = 0.07 + 0.62*Math.sqrt(R());
   P.push({x:Math.cos(phi)*rr, y:-0.03, z:Math.sin(phi)*rr, phi, rel:rr, k:R(), type:5, gy:0});
 }
 // guirnalda: espiral con caída entre puntos de amarre
 const TURNS = 5.5;
-for (let i = 0; i < 2600; i++) {
-  const u = i / 2599;
+for (let i = 0; i < 6000; i++) {
+  const u = i / 5999;
   const yb = Y0 + 0.1 + (0.93 - Y0 - 0.1) * u;
   const phi = TAU * TURNS * u;
   const swag = 0.035 * Math.pow(Math.abs(Math.sin(phi * 2.5)), 2.5) * (1.1 - yb);
@@ -44,7 +44,7 @@ for (let i = 0; i < 2600; i++) {
   P.push({x:Math.cos(phi)*rr, y, z:Math.sin(phi)*rr, phi, rel:1, k:R(), type:2, gy:yb, u});
 }
 // luces
-const LCOL = ['#ff4d5e', '#ffd34d', '#58b4ff', '#fff4cc', '#ff7ad9', '#7dffa8'];
+const LCOL = ['#ff4052', '#ffd84a', '#4aa8ff', '#fff3cc', '#ff6ad5', '#5cf590'];
 const NL = 170;
 for (let i = 0; i < NL; i++) {
   const y = Y0 + 0.04 + Math.pow(R(), 0.8) * 0.82;
@@ -56,10 +56,10 @@ for (let i = 0; i < NL; i++) {
 
 // paletas sombreadas (oscuro, medio, brillo)
 const PAL = {
-  red:   ['#6e0f17', '#d0293a', '#ff8a8f'],
-  gold:  ['#6e5212', '#e0b23a', '#fff0a8'],
-  silver:['#4c5760', '#b4c0c8', '#ffffff'],
-  green: ['#0f4a25', '#2f9e55', '#8df0ad'],
+  red:   ['#a8121f', '#e2283a', '#ff6b78'],
+  gold:  ['#b8860b', '#efbd22', '#ffe06a'],
+  silver:['#8c99a4', '#cfd9e0', '#f4f8fb'],
+  green: ['#0e8a3a', '#22c55e', '#6fe89a'],
 };
 
 // esferas: mayoría rojas, algunas doradas y plateadas
@@ -71,7 +71,7 @@ function fibSphere(n){
   }
   return out;
 }
-const SPH = fibSphere(150);
+const SPH = fibSphere(340);
 for (let k = 0; k < 34; k++) {
   const u = (k + R()) / 34;
   const y = Y0 + 0.06 + u * 0.72;
@@ -105,7 +105,7 @@ for (const g of GIFTS) {
   const hw = g.w/2, hd = g.d/2, bw = 0.12;
   const areas = [g.w*g.d, g.h*g.d, g.h*g.d, g.h*g.w, g.h*g.w];
   const tot = areas.reduce((s, v) => s + v, 0);
-  const n = 650;
+  const n = 1600;
   for (let i = 0; i < n; i++) {
     let f = R() * tot, face = 0;
     while (f > areas[face]) { f -= areas[face]; face++; }
@@ -115,7 +115,7 @@ for (const g of GIFTS) {
     else { const s = face === 3 ? 1 : -1, lx = a1*g.w; add(lx, (a2+0.5)*g.h, s*hd, s > 0 ? Math.PI/2 : -Math.PI/2, false, Math.abs(lx) < g.w*bw); }
   }
   // moño: dos lazos sobre la tapa
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 170; i++) {
     const th = R() * TAU, side = R() < 0.5 ? 1 : -1, lr = 0.022;
     add(side*(lr + Math.cos(th)*lr), g.h + 0.012 + Math.abs(Math.sin(th))*lr*1.3, 0, side > 0 ? 0 : Math.PI, true, true);
   }
@@ -123,14 +123,17 @@ for (const g of GIFTS) {
 
 // --- rampas de caracteres y colores
 const RAMP = '.,-~:^*vxV%&#W';
-const GREENS = Array.from({length:12}, (_, i) => {
-  const t = i / 11;
-  return `hsl(${126 + t*14} ${55 + t*25}% ${14 + t*50}%)`;
+const GREENS = Array.from({length:20}, (_, i) => {
+  const t = i / 19;
+  return `hsl(${122 + t*14} ${76 + t*12}% ${19 + t*41}%)`;
 });
-const GOLD = ['#9c7a2c', '#d9b04a', '#ffe08a', '#fff6d0'];
-const TRUNK = ['#4a2e1c', '#7a4b2c', '#a8693d'];
-const SNOW = ['#24313a', '#3b4b55', '#61727c'];
+const GOLD = ['#c99a1a', '#efc03a', '#ffdc66', '#fff3c0'];
+const TRUNK = ['#7a4520', '#a85e2a', '#d98a4a'];
+const SNOW = ['#33475a', '#5a7488', '#9fb8c8'];
 const TRUNK_CH = '#H|#';
 const SNOW_CH = '-._-';
+
+// precálculo: seno y coseno de la normal de cada punto
+for (const p of P) { p.cph = Math.cos(p.phi); p.sph = Math.sin(p.phi); }
 
 export { rng, P, LCOL, PAL, RAMP, GREENS, GOLD, TRUNK, SNOW, TRUNK_CH, SNOW_CH };
