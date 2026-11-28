@@ -18,6 +18,7 @@ let t = reduce ? 10 : 0, angle = 0.4, dragA = 0, last = performance.now();
 let paused = false, lightsOn = true, snowOn = !reduce, fps = 60;
 const spin = reduce ? 0.12 : 0.42;
 let waiting = true;   // hasta que se toca "Toca para empezar", el árbol no crece
+let heartHit = null;  // dónde está el ♥ del mensaje en este cuadro (para tocarlo y lanzar fuegos)
 
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -74,6 +75,7 @@ function frame(now){
   const giftA = clamp((t - 6.0) / 1.4, 0, 1);
   const textA = clamp((t - 7.2) / 1.6, 0, 1);
 
+  heartHit = null;
   zb.fill(1e9); ty.fill(-1); cnt.fill(0);
   for (let i = 0; i < P.length; i++) {
     const p = P[i];
@@ -234,6 +236,8 @@ function frame(now){
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillStyle = heart; ctx.shadowColor = heart; ctx.shadowBlur = size * (0.6 + 1.4 * beat);
           ctx.fillText('♥', x0 + q*adv + adv/2, yPx + size/2); letters++;
+          // zona tocable generosa (mínimo 24 px de radio para dedos en celular)
+          heartHit = { x: x0 + q*adv + adv/2, y: yPx + size/2, r: Math.max(24, size * 1.1) };
           ctx.restore();
           continue;
         }
@@ -299,7 +303,7 @@ function frame(now){
   }
 
   // fuegos artificiales
-  if (rockets.length || sparks.length) drawFireworks(paused ? 0 : dt);
+  if (rockets.length || sparks.length || flashes.length) drawFireworks(paused ? 0 : dt);
 
   // la canción está recortada a 60 s: entra suave (1.5 s) y se desvanece al final (3 s) antes de repetirse
   if (!audio.paused) {
@@ -312,49 +316,110 @@ function frame(now){
 }
 
 // --- fuegos artificiales: cohetes que suben y estallan en chispas de caracteres
-const FW_COL = ['#ff4052', '#ffd84a', '#4aa8ff', '#ff6ad5', '#5cf590', '#fff3cc', '#ff9a3c'];
-const rockets = [], sparks = [];
+// cada paleta: [color principal, color "caliente" más claro]
+const FW_PAL = [
+  ['#ff3b4e', '#ff9aa5'], ['#ffd23f', '#fff1a6'], ['#3fa2ff', '#a8d6ff'], ['#ff5ad1', '#ffb3ec'],
+  ['#4dff8a', '#b6ffd0'], ['#ff9a2e', '#ffd2a0'], ['#b06bff', '#dcc2ff'], ['#3ff0ff', '#b8fbff'],
+];
+// tipos de explosión: peonía (esfera llena), anillo, doble anillo, sauce dorado y arcoíris
+const KINDS = ['peonia', 'anillo', 'doble', 'sauce', 'arcoiris'];
+const rockets = [], sparks = [], flashes = [];
 const pick = arr => arr[(Math.random() * arr.length) | 0];
+
 function launchFireworks(n = 7){
+  if (rockets.length > 28) return;                      // evita amontonar demasiados si se presiona muchas veces
   const availH = H - 46;
   for (let i = 0; i < n; i++) {
-    rockets.push({ x: W * (0.1 + 0.8 * Math.random()), y: availH, ty: availH * (0.08 + 0.35 * Math.random()),
-      v: availH * (0.9 + 0.4 * Math.random()), delay: i * 0.28 + Math.random() * 0.15,
-      col: pick(FW_COL), col2: pick(FW_COL) });
+    rockets.push({ x: W * (0.1 + 0.8 * Math.random()), y: availH, ty: availH * (0.1 + 0.32 * Math.random()),
+      v: availH * (1 + 0.4 * Math.random()), delay: i * 0.3 + Math.random() * 0.15,
+      pal: pick(FW_PAL), pal2: pick(FW_PAL), kind: pick(KINDS), trail: [] });
   }
 }
+
+function addSpark(r, ang, sp, life, col, hot, opts = {}){
+  sparks.push({ x: r.x, y: r.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life, max: life, col, hot,
+    trail: [], drag: opts.drag ?? 0.38, grav: opts.grav ?? 1, flicker: opts.flicker ?? Math.random() < 0.35 });
+}
+
 function burst(r){
-  const n = 70 + ((Math.random() * 40) | 0), base = (H - 46) * (0.16 + Math.random() * 0.1);
-  for (let i = 0; i < n; i++) {
-    const ang = Math.random() * TAU, sp = base * (0.35 + 0.65 * Math.sqrt(Math.random()));
-    const life = 1.3 + Math.random() * 0.9;
-    sparks.push({ x: r.x, y: r.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, life, max: life,
-      col: Math.random() < 0.7 ? r.col : r.col2 });
+  const S = (H - 46) * (0.26 + Math.random() * 0.1);   // qué tan grande se abre la explosión
+  const rnd = () => Math.random() * TAU, fill = () => 0.3 + 0.7 * Math.sqrt(Math.random());
+  flashes.push({ x: r.x, y: r.y, life: 0.25, max: 0.25, rad: S * 0.55 });
+  if (r.kind === 'anillo') {
+    for (let i = 0; i < 90; i++) addSpark(r, i / 90 * TAU, S * 0.95, 1.6 + Math.random() * 0.4, r.pal[0], r.pal[1]);
+  } else if (r.kind === 'doble') {
+    for (let i = 0; i < 80; i++) addSpark(r, i / 80 * TAU, S, 1.8, r.pal[0], r.pal[1]);
+    for (let i = 0; i < 50; i++) addSpark(r, i / 50 * TAU + 0.05, S * 0.5, 1.6, r.pal2[0], r.pal2[1]);
+  } else if (r.kind === 'sauce') {                        // chispas doradas lentas que caen como ramas
+    for (let i = 0; i < 110; i++) addSpark(r, rnd(), S * fill(), 2.6 + Math.random(), '#ffc94a', '#fff3c4',
+      { drag: 0.55, grav: 1.3, flicker: true });
+  } else if (r.kind === 'arcoiris') {
+    for (let i = 0; i < 140; i++) { const p = pick(FW_PAL); addSpark(r, rnd(), S * fill(), 1.6 + Math.random() * 0.8, p[0], p[1]); }
+  } else {                                                // peonía con centro de otro color
+    for (let i = 0; i < 120; i++) addSpark(r, rnd(), S * fill(), 1.5 + Math.random() * 0.9, r.pal[0], r.pal[1]);
+    for (let i = 0; i < 35; i++) addSpark(r, rnd(), S * 0.3 * Math.random(), 1.2, r.pal2[0], r.pal2[1]);
   }
 }
+
 function drawFireworks(dt){
-  const g = (H - 46) * 0.25, drag = Math.pow(0.35, dt);   // gravedad y frenado del aire
+  const g = (H - 46) * 0.28;
+  const big = Math.max(12, Math.round(fs * 1.8));       // chispas más grandes que las letras del árbol
   ctx.save();
-  ctx.font = `bold ${fs}px ${FONT}`;
+  ctx.globalCompositeOperation = 'lighter';             // los colores se suman y brillan como luz
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+
+  // destello blanco en el momento de la explosión
+  for (let i = flashes.length - 1; i >= 0; i--) {
+    const f = flashes[i];
+    f.life -= dt;
+    if (f.life <= 0) { flashes.splice(i, 1); continue; }
+    const k = f.life / f.max;
+    const gr = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.rad);
+    gr.addColorStop(0, `rgba(255,250,235,${(0.35 * k).toFixed(3)})`);
+    gr.addColorStop(1, 'rgba(255,250,235,0)');
+    ctx.fillStyle = gr;
+    ctx.beginPath(); ctx.arc(f.x, f.y, f.rad, 0, TAU); ctx.fill();
+  }
+
+  // cohetes subiendo con estela
+  ctx.font = `bold ${big}px ${FONT}`;
   for (let i = rockets.length - 1; i >= 0; i--) {
     const r = rockets[i];
     if (r.delay > 0) { r.delay -= dt; continue; }
     r.y -= r.v * dt;
-    const c = (r.x / cw) | 0, rr = (r.y / chh) | 0;
-    ctx.fillStyle = '#ffe6a3'; ctx.fillText('|', c * cw, rr * chh);
-    ctx.fillStyle = 'rgba(255,190,110,0.55)'; ctx.fillText("'", c * cw, (rr + 1) * chh);
+    r.trail.push(r.x + (Math.random() - 0.5) * 3, r.y);
+    if (r.trail.length > 20) r.trail.splice(0, 2);
+    ctx.fillStyle = '#ffb35c';
+    for (let j = 0; j < r.trail.length; j += 2) {
+      ctx.globalAlpha = (j + 2) / r.trail.length * 0.6;
+      ctx.fillText(j % 4 ? "'" : '.', r.trail[j], r.trail[j + 1]);
+    }
+    ctx.globalAlpha = 1; ctx.fillStyle = '#fff3c4';
+    ctx.fillText('^', r.x, r.y);
     if (r.y <= r.ty) { burst(r); rockets.splice(i, 1); }
   }
+
+  // chispas: blancas al nacer, luego color claro, luego su color, y se apagan con chisporroteo
   for (let i = sparks.length - 1; i >= 0; i--) {
     const s = sparks[i];
     s.life -= dt;
     if (s.life <= 0) { sparks.splice(i, 1); continue; }
-    s.vx *= drag; s.vy = s.vy * drag + g * dt;
+    const drag = Math.pow(s.drag, dt);
+    s.vx *= drag; s.vy = s.vy * drag + g * s.grav * dt;
+    s.trail.push(s.x, s.y);
+    if (s.trail.length > 8) s.trail.splice(0, 2);       // 4 posiciones anteriores = estela
     s.x += s.vx * dt; s.y += s.vy * dt;
     const k = s.life / s.max;
-    ctx.globalAlpha = Math.min(1, k * 1.6);
+    let a = Math.min(1, k * 1.5);
+    if (s.flicker && k < 0.5 && Math.random() < 0.5) a *= 0.2;
     ctx.fillStyle = s.col;
-    ctx.fillText(k > 0.66 ? '*' : k > 0.33 ? '+' : '.', ((s.x / cw) | 0) * cw, ((s.y / chh) | 0) * chh);
+    for (let j = 0; j < s.trail.length; j += 2) {
+      ctx.globalAlpha = a * (j + 2) / (s.trail.length + 2) * 0.45;
+      ctx.fillText('.', s.trail[j], s.trail[j + 1]);
+    }
+    ctx.globalAlpha = a;
+    ctx.fillStyle = k > 0.8 ? '#ffffff' : k > 0.5 ? s.hot : s.col;
+    ctx.fillText(k > 0.6 ? '*' : k > 0.3 ? '+' : '.', s.x, s.y);
   }
   ctx.restore();
 }
@@ -426,8 +491,15 @@ addEventListener('keydown', e => {
   else if (k === 'f') launchFireworks();
 });
 let dragX = null;
-cv.addEventListener('pointerdown', e => { dragX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('drag'); });
-cv.addEventListener('pointermove', e => { if (dragX === null) return; dragA += (e.clientX - dragX) * 0.01; dragX = e.clientX; });
+const onHeart = e => heartHit && Math.hypot(e.clientX - heartHit.x, e.clientY - heartHit.y) <= heartHit.r;
+cv.addEventListener('pointerdown', e => {
+  if (!waiting && onHeart(e)) { launchFireworks(); return; }   // tocar el ♥ lanza fuegos artificiales
+  dragX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
+});
+cv.addEventListener('pointermove', e => {
+  if (dragX === null) { cv.classList.toggle('heart', !!onHeart(e)); return; }   // manita sobre el corazón
+  dragA += (e.clientX - dragX) * 0.01; dragX = e.clientX;
+});
 const end = () => { dragX = null; cv.classList.remove('drag'); };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 addEventListener('resize', resize);
