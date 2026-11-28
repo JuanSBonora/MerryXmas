@@ -306,9 +306,10 @@ function frame(now){
   if (rockets.length || sparks.length || flashes.length) drawFireworks(paused ? 0 : dt);
 
   // la canción está recortada a 60 s: entra suave (1.5 s) y se desvanece al final (3 s) antes de repetirse
+  // (si el navegador aún no sabe la duración, se deja el volumen normal para que nunca quede en silencio)
   if (!audio.paused) {
-    const d = audio.duration || 60, ct = audio.currentTime;
-    audio.volume = 0.85 * clamp(Math.min(ct / 1.5, (d - ct) / 3), 0, 1);
+    const d = audio.duration, ct = audio.currentTime;
+    audio.volume = (isFinite(d) && d > 10) ? 0.85 * clamp(Math.min(ct / 1.5, (d - ct) / 3), 0.05, 1) : 0.85;
   }
 
   hud(a, letters, lit);
@@ -447,36 +448,45 @@ bSnow.onclick = () => { snowOn = !snowOn; sync(); };
 bReplay.onclick = () => { t = 0; paused = false; restartAudio(); sync(); };
 
 // --- música: se intenta reproducir al cargar; si el navegador lo bloquea, se pide un toque
-const audio = new Audio('./george_michael_careless_whisper.mp3');
+const audio = new Audio();
+audio.preload = 'auto';                 // empieza a descargar desde que abre la página, no hasta el toque
 audio.loop = true;
 audio.volume = 0.85;
+audio.setAttribute('playsinline', '');
+audio.src = './george_michael_careless_whisper.mp3';
+audio.load();
 const bMusic = document.getElementById('bMusic');
 const startScreen = document.getElementById('startScreen'), bStart = document.getElementById('bStart');
+function playAudio(){
+  if (audio.muted) return;
+  const p = audio.play();               // se llama directo dentro del toque: así lo permiten iPhone y Android
+  if (p && p.catch) p.catch(() => {});
+}
 function restartAudio(){
-  audio.currentTime = 0;
-  if (!audio.muted) audio.play().catch(() => {});
+  try { audio.currentTime = 0; } catch (e) { /* aún no cargó: ya está al inicio */ }
+  playAudio();
 }
 // inicio: "Toca para empezar" al centro; con el primer toque o tecla desaparece,
-// arranca la música y el árbol empieza a crecer desde cero (los navegadores piden ese toque para el sonido)
+// arranca la música y el árbol empieza a crecer desde cero.
+// Se escucha click/touchend (no pointerdown): Safari en iPhone solo deja sonar audio con esos.
+const BEGIN_EVENTS = ['click', 'touchend', 'keydown'];
 function begin(){
   if (!waiting) return;
+  playAudio();                          // primero el audio, antes que cualquier otra cosa
   waiting = false;
   startScreen.hidden = true;
-  removeEventListener('pointerdown', begin);
-  removeEventListener('keydown', begin);
+  BEGIN_EVENTS.forEach(ev => removeEventListener(ev, begin));
   t = 0;
-  restartAudio();
 }
 function showStart(){
   startScreen.hidden = false;
-  addEventListener('pointerdown', begin);
-  addEventListener('keydown', begin);
+  BEGIN_EVENTS.forEach(ev => addEventListener(ev, begin));
 }
 bStart.onclick = begin;
 document.getElementById('bFire').onclick = () => launchFireworks();
 bMusic.onclick = () => {
   audio.muted = !audio.muted;
-  if (!audio.muted && audio.paused) audio.play().catch(() => {});
+  if (audio.paused) playAudio();
   bMusic.setAttribute('aria-pressed', !audio.muted);
 };
 addEventListener('keydown', e => {
