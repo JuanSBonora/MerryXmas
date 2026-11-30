@@ -30,6 +30,16 @@
   <div class="start" id="startScreen" hidden>
     <button id="bStart">♥ Toca para empezar</button>
   </div>
+  <!-- foto sorpresa: aparece al tocar un regalo en la escena de Santa, dibujada en ASCII.
+       Tocar la foto cambia entre ASCII y la foto real; tocar afuera la cierra. -->
+  <div class="photo" id="photo" hidden>
+    <figure>
+      <canvas id="photoAscii" aria-label="Nuestra foto en caracteres ASCII"></canvas>
+      <img id="photoImg" alt="Nosotros" hidden>
+      <figcaption id="photoCap"></figcaption>
+    </figure>
+    <button class="close" aria-label="Cerrar">✕</button>
+  </div>
   <script type="module" src="./src/main.js"></script>
 </body>
 </html>

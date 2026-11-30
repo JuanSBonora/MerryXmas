@@ -24,7 +24,7 @@ export const FIRMA = 'Atte. JuanSBonora';
 
 // Abajo, debajo de los regalos. El año se toma del reloj de quien abre la página
 // (2026 este año, 2027 el próximo), así no hay que cambiarlo a mano.
-export const SALUDO = `MERRY CHRISTMAS ${new Date().getFullYear()}`;
+export const SALUDO = `FELIZ NOCHEBUENA ${new Date().getFullYear()}`;
 
 export const CANCION_ARBOL = './george_michael_careless_whisper.mp3';
 
@@ -33,3 +33,8 @@ export const SANTA_MENSAJE = [
   '¡FELIZ NAVIDAD, ROCÍO! ♥',
 ];
 export const CANCION_SANTA = './wham_last_christmas.mp3';   // Last Christmas desde el 0:20, 60 s
+
+// Foto sorpresa: aparece solo si toca uno de los regalos de la escena de Santa.
+// Pon la imagen en la carpeta public/ con este nombre.
+export const FOTO = './nosotros.jpg';
+export const FOTO_TEXTO = '♥';   // texto debajo de la foto ('' para ninguno)

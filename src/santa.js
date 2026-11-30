@@ -34,7 +34,7 @@ export function createSanta(FONT){
 
   // --- distribución en la cuadrícula actual
   let C = 0, R = 0, N = 0, offX = 0, offY = 0, landY = 0;
-  let bg, noise, ids, rgb, glyph, visible, popStars, bulbs, flakes;
+  let bg, noise, ids, rgb, glyph, visible, popStars, bulbs, flakes, hits = [];
   const LX = cx => cx + offX;                 // columna del original -> cuadrícula
   const LY = cy => cy - 88 + landY;           // fila del paisaje (escena compuesta) -> cuadrícula
   const SY = cy => cy + offY;                 // fila del cielo -> cuadrícula
@@ -260,25 +260,44 @@ export function createSanta(FONT){
         glyph[j] = (ids[j] + Math.trunc(m / 45)) % 10;
       }
     }
-    // regalitos que caen del trineo
+    // regalitos que caen del trineo (se pueden tocar mientras caen)
+    hits = [];
     [5, 8, 11, 14].forEach((born, num) => {
       const age = t - born;
       if (age < 0 || age >= 3.5) return;
       const release = -45 + span * (born / 17.1);
       const gx = Math.round(release + 12 + age * 1.8), gy = Math.round(SY(36) + age * 6 + age * age * 6);
       const f = smooth((3.5 - age) / 0.65);
-      for (let dx = -3; dx <= 3; dx++) for (let dy = -1; dy <= 4; dy++) {
-        const xx = gx + dx, yy = gy + dy;
-        if (!inb(xx, yy)) continue;
-        const ribbon = dx === 0 || dy === 1, outline = Math.abs(dx) === 3 || dy === -1 || dy === 4;
-        const box = ribbon ? [255, 230, 136] : outline ? [138, 24, 32] : num % 2 === 0 ? [255, 63, 69] : [40, 213, 166];
-        const j = yy * C + xx; put(j, box[0] * f, box[1] * f, box[2] * f); glyph[j] = ribbon ? 8 : 6;
-      }
-      for (const [dx, dy] of [[-2, -3], [-1, -4], [0, -3], [1, -4], [2, -3], [-1, -2], [0, -2], [1, -2]]) {
-        const xx = gx + dx, yy = gy + dy;
-        if (inb(xx, yy)) { const j = yy * C + xx; put(j, 255 * f, 220 * f, 102 * f); glyph[j] = 8; }
-      }
+      drawGift(gx, gy, f, num % 2 === 0 ? [255, 63, 69] : [40, 213, 166], false);
+      if (f > 0.3) hits.push([gx, gy + 1]);
     });
+    // un regalo que ya cayó y espera en la nieve, brillando un poquito para que den ganas de tocarlo
+    const rx = LX(56), ry = landY + 43;
+    const glow = 0.82 + 0.18 * Math.sin(phase * 6) ** 2;
+    drawGift(rx, ry, glow, [255, 63, 69], true, phase);
+    hits.push([rx, ry + 1]);
+  }
+
+  // caja con borde, listón en cruz y moño de dos lazos
+  function drawGift(gx, gy, f, body, sparkle, phase = 0){
+    for (let dx = -3; dx <= 3; dx++) for (let dy = -1; dy <= 4; dy++) {
+      const xx = gx + dx, yy = gy + dy;
+      if (!inb(xx, yy)) continue;
+      const ribbon = dx === 0 || dy === 1, outline = Math.abs(dx) === 3 || dy === -1 || dy === 4;
+      const box = ribbon ? [255, 230, 136] : outline ? [138, 24, 32] : body;
+      const j = yy * C + xx; put(j, box[0] * f, box[1] * f, box[2] * f); glyph[j] = ribbon ? 8 : 6;
+    }
+    for (const [dx, dy] of [[-2, -3], [-1, -4], [0, -3], [1, -4], [2, -3], [-1, -2], [0, -2], [1, -2]]) {
+      const xx = gx + dx, yy = gy + dy;
+      if (inb(xx, yy)) { const j = yy * C + xx; put(j, 255 * f, 220 * f, 102 * f); glyph[j] = 8; }
+    }
+    if (sparkle) {
+      // destellos que giran alrededor del moño
+      for (let s = 0; s < 3; s++) {
+        const a = phase * 2 + s * TAU / 3, xx = gx + Math.round(Math.cos(a) * 5), yy = gy - 2 + Math.round(Math.sin(a) * 3);
+        if (inb(xx, yy)) { const j = yy * C + xx; maxc(j, 255, 240, 190); glyph[j] = 3; }
+      }
+    }
   }
 
   // pinta cada celda: plantilla del carácter x color de la celda
@@ -307,6 +326,8 @@ export function createSanta(FONT){
 
   return {
     layout,
+    // centros de los regalos tocables, en celdas de la cuadrícula: [[col, fila], ...]
+    gifts: () => hits,
     // sc = 1 (normal) o 2 (pantallas grandes / alta densidad)
     render(t, sc = 1){ if (!C) layout(BASE_COLS, BASE_ROWS); setScale(sc); compute(t); paint(); },
     draw(ctx, dx, dy, dw, dh){

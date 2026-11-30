@@ -1,6 +1,6 @@
 import './style.css';
 import { TAU, rng, P, LCOL, RAMP, GREENS, GOLD, TRUNK, SNOW, TRUNK_CH, SNOW_CH } from './geometry.js';
-import { MENSAJE, FIRMA, SALUDO, CUENTA_MENSAJE, CUENTA_ABAJO, SANTA_MENSAJE, CANCION_ARBOL, CANCION_SANTA } from './config.js';
+import { MENSAJE, FIRMA, SALUDO, CUENTA_MENSAJE, CUENTA_ABAJO, SANTA_MENSAJE, CANCION_ARBOL, CANCION_SANTA, FOTO, FOTO_TEXTO } from './config.js';
 import { MODO, FORZADO, FECHAS, avance, modoPorFecha } from './fechas.js';
 import { createSanta, SANTA_W, SANTA_H, SANTA_LOOP, SANTA_CW, SANTA_CH } from './santa.js';
 
@@ -368,6 +368,7 @@ function drawCountdown(cx, baseY, S){
 
 // --- escena de Santa: mensaje arriba y la animación debajo, centrada
 const barEl = document.querySelector('.bar');
+let giftHits = [];
 function santaFrame(dt){
   if (!santa) santa = createSanta(FONT);
   ctx.fillStyle = '#000';
@@ -393,6 +394,8 @@ function santaFrame(dt){
     santa.render(ts, sc); santaLast = t; santaAt = ts;
   }
   santa.draw(ctx, dx, dy, dw, dh);
+  // dónde están los regalos tocables, en pixeles (zona generosa para dedos)
+  giftHits = santa.gifts().map(([c, r]) => ({ x: dx + (c + 0.5) * cwp, y: dy + (r + 0.5) * chp, r: Math.max(30, 6 * cwp) }));
   if (!waiting) drawTopMessage(SANTA_MENSAJE, clamp((t - 0.8) / 2, 0, 1), clamp((t - 3) / 1.2, 0, 1), cx);
 }
 
@@ -601,12 +604,111 @@ addEventListener('keydown', e => {
 });
 let dragX = null;
 const onHeart = e => heartHit && Math.hypot(e.clientX - heartHit.x, e.clientY - heartHit.y) <= heartHit.r;
+const onGift = e => scene === 'santa' && giftHits.some(g => Math.hypot(e.clientX - g.x, e.clientY - g.y) <= g.r);
+
+// foto sorpresa: solo aparece si toca un regalo en la escena de Santa
+const photo = document.getElementById('photo'), photoImg = document.getElementById('photoImg');
+const pcv = document.getElementById('photoAscii'), pctx = pcv.getContext('2d');
+document.getElementById('photoCap').textContent = FOTO_TEXTO;
+let photoReady = false, photoCells = null, photoT = 0, photoLast = 0, photoAnim = 0, showReal = false;
+photoImg.onload = () => { photoReady = true; if (!photo.hidden) layoutPhoto(); };
+// la foto se convierte en celdas: un carácter según lo claro del pixel, pintado con su color
+const PH_RAMP = ' .,:;=+*o#%@';
+function layoutPhoto(){
+  const ar = photoImg.naturalWidth / photoImg.naturalHeight;
+  let w = Math.min(innerWidth * 0.86, 520), h = w / ar;
+  const maxH = innerHeight * 0.7;
+  if (h > maxH) { h = maxH; w = h * ar; }
+  const d = Math.min(devicePixelRatio || 1, 2);
+  pcv.width = Math.round(w * d); pcv.height = Math.round(h * d);
+  pcv.style.width = `${Math.round(w)}px`; pcv.style.height = `${Math.round(h)}px`;
+  photoImg.style.width = pcv.style.width; photoImg.style.height = pcv.style.height;
+  // tamaño de letra: ~70 columnas, mínimo 6 px en celular
+  const f = Math.max(6, Math.min(10, w / 70));
+  pctx.setTransform(d, 0, 0, d, 0, 0);
+  pctx.font = `bold ${f}px ${FONT}`;
+  const cw = pctx.measureText('M').width, ch = f * 1.05;
+  const cols = Math.floor(w / cw), rows = Math.floor(h / ch);
+  const s = document.createElement('canvas'); s.width = cols; s.height = rows;
+  const sctx = s.getContext('2d', { willReadFrequently: true });
+  sctx.drawImage(photoImg, 0, 0, cols, rows);
+  const px = sctx.getImageData(0, 0, cols, rows).data;
+  const r2 = rng(11);
+  const n = cols * rows, lum = new Float32Array(n);
+  for (let i = 0; i < n; i++) lum[i] = (0.2126 * px[i * 4] + 0.7152 * px[i * 4 + 1] + 0.0722 * px[i * 4 + 2]) / 255;
+  // brillo y contraste automáticos: estira del 3% más oscuro al 98% más claro
+  const sorted = Float32Array.from(lum).sort();
+  const lo = sorted[Math.floor(n * 0.03)], hi = Math.max(lo + 0.05, sorted[Math.floor(n * 0.98)]);
+  photoCells = { cols, rows, cw, ch, f, w, h, ox: (w - cols * cw) / 2, oy: (h - rows * ch) / 2, list: [] };
+  for (let i = 0; i < n; i++) {
+    const L = Math.min(1, Math.max(0, (lum[i] - lo) / (hi - lo)));
+    const ci = Math.min(PH_RAMP.length - 1, Math.round(Math.pow(L, 0.75) * (PH_RAMP.length - 1)));
+    // el color también se aclara con el mismo ajuste (sin perder el tono)
+    const k = Math.min(3, (0.35 + 0.65 * Math.pow(L, 0.75)) / Math.max(0.04, lum[i])) * 1.1;
+    const r = Math.min(255, px[i * 4] * k) | 0, g = Math.min(255, px[i * 4 + 1] * k) | 0, b = Math.min(255, px[i * 4 + 2] * k) | 0;
+    photoCells.list.push({ x: i % cols, y: (i / cols) | 0, c: PH_RAMP[Math.max(1, ci)],
+      col: `rgb(${r},${g},${b})`, bg: `rgba(${r},${g},${b},${(0.08 + 0.22 * L).toFixed(2)})`,
+      at: ((i % cols) / cols) * 0.35 + r2() * 0.9, ph: r2() * TAU });
+  }
+}
+// dibuja la foto en ASCII: las letras van apareciendo y luego titilan muy suave
+function drawPhoto(now){
+  if (photo.hidden) { photoAnim = 0; return; }
+  const dt = Math.min(0.05, (now - photoLast) / 1000); photoLast = now; photoT += dt;
+  // ya completa: se queda fija (no hace falta redibujar miles de letras en cada cuadro)
+  const settled = photoT / 1.6 > 1.35;
+  if (photoCells && !showReal && !(settled && photoCells.done)) {
+    const { cw, ch, f, w, h, ox, oy, list } = photoCells;
+    if (settled) photoCells.done = true;
+    pctx.fillStyle = '#04070a'; pctx.fillRect(0, 0, w, h);
+    pctx.font = `bold ${f}px ${FONT}`; pctx.textBaseline = 'top';
+    const p = photoT / 1.6;   // en 1.6 s aparece completa
+    // fondo tenue del color de cada celda: así la imagen se reconoce aunque las letras sean chiquitas
+    for (const q of list) {
+      if (q.at > p) continue;
+      pctx.fillStyle = q.bg;
+      pctx.fillRect(ox + q.x * cw, oy + q.y * ch, cw + 0.5, ch + 0.5);
+    }
+    for (const q of list) {
+      if (q.at > p) continue;
+      const fresh = p - q.at < 0.08;   // recién aparecida: brilla en dorado un instante
+      pctx.globalAlpha = settled ? 1 : 0.88 + 0.12 * Math.sin(photoT * 2 + q.ph);
+      pctx.fillStyle = fresh ? '#ffe9a8' : q.col;
+      pctx.fillText(q.c, ox + q.x * cw, oy + q.y * ch);
+    }
+    pctx.globalAlpha = 1;
+  }
+  photoAnim = requestAnimationFrame(drawPhoto);
+}
+function setReal(v){ showReal = v; pcv.hidden = v; photoImg.hidden = !v; if (photoCells) photoCells.done = false; }
+function showPhoto(){
+  if (!photoImg.getAttribute('src')) photoImg.src = FOTO;
+  setReal(false);
+  photo.hidden = false;
+  if (photoReady) layoutPhoto();
+  photoT = 0; photoLast = performance.now();
+  if (!photoAnim) photoAnim = requestAnimationFrame(drawPhoto);
+  requestAnimationFrame(() => photo.classList.add('open'));
+  launchFireworks(5);
+}
+function hidePhoto(){ photo.classList.remove('open'); setTimeout(() => { photo.hidden = true; }, 250); }
+// tocar la foto cambia entre ASCII y la foto real; tocar afuera (o la ✕) la cierra
+photo.addEventListener('click', e => {
+  if (e.target === pcv || e.target === photoImg) { setReal(!showReal); return; }
+  hidePhoto();
+});
+addEventListener('resize', () => { if (!photo.hidden && photoReady) layoutPhoto(); });
+addEventListener('keydown', e => { if (e.key === 'Escape' && !photo.hidden) hidePhoto(); });
+// precarga la foto unos segundos después de empezar, para que aparezca al instante
+if (MODO === 'santa') setTimeout(() => { if (!photoImg.getAttribute('src')) photoImg.src = FOTO; }, 4000);
+
 cv.addEventListener('pointerdown', e => {
+  if (!waiting && onGift(e)) { showPhoto(); return; }          // tocar un regalo muestra la foto
   if (!waiting && onHeart(e)) { launchFireworks(); return; }   // tocar el ♥ lanza fuegos artificiales
   dragX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
 });
 cv.addEventListener('pointermove', e => {
-  if (dragX === null) { cv.classList.toggle('heart', !!onHeart(e)); return; }   // manita sobre el corazón
+  if (dragX === null) { cv.classList.toggle('heart', !waiting && !!(onHeart(e) || onGift(e))); return; }   // manita sobre el corazón o un regalo
   dragA += (e.clientX - dragX) * 0.01; dragX = e.clientX;
 });
 const end = () => { dragX = null; cv.classList.remove('drag'); };

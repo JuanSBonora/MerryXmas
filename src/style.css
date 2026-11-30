@@ -43,3 +43,17 @@ button:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .start button:hover{color:#fff;border-color:#fff}
 @keyframes latido{0%,40%,100%{transform:scale(1)}10%{transform:scale(1.08)}25%{transform:scale(1.04)}}
 @media (prefers-reduced-motion: reduce){.start button{animation:none}}
+
+/* foto sorpresa: aparece con un pequeño zoom sobre fondo oscuro; se cierra tocando en cualquier lugar */
+.photo{position:fixed;inset:0;z-index:6;display:grid;place-items:center;background:rgba(2,4,6,.82);
+  padding:max(16px, env(safe-area-inset-top,0px)) 16px max(16px, env(safe-area-inset-bottom,0px));
+  opacity:0;transition:opacity .25s ease;cursor:pointer}
+.photo.open{opacity:1}
+.photo figure{margin:0;display:grid;justify-items:center;gap:12px;transform:scale(.85) rotate(-2deg);transition:transform .35s cubic-bezier(.2,.9,.3,1.3)}
+.photo.open figure{transform:scale(1) rotate(-2deg)}
+.photo img,.photo canvas{position:static;inset:auto;touch-action:manipulation;display:block;max-width:min(88vw,560px);max-height:72vh;border-radius:6px;background:#04070a;cursor:zoom-in;
+  border:8px solid #fff;border-bottom-width:28px;box-shadow:0 0 0 1px rgba(255,209,102,.4),0 0 40px rgba(255,209,102,.35)}
+.photo figcaption{color:var(--gold);font-size:clamp(18px,5vw,28px);font-weight:700;text-shadow:0 0 12px rgba(255,209,102,.6)}
+.photo figcaption:empty{display:none}
+.photo .close{position:absolute;top:max(14px, env(safe-area-inset-top,0px));right:16px;font-size:18px;border-radius:999px;padding:4px 11px;background:rgba(7,11,14,.85)}
+@media (prefers-reduced-motion: reduce){.photo, .photo figure{transition:none}}
