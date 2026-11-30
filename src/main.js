@@ -1,6 +1,8 @@
 import './style.css';
 import { TAU, rng, P, LCOL, RAMP, GREENS, GOLD, TRUNK, SNOW, TRUNK_CH, SNOW_CH } from './geometry.js';
-import { MENSAJE, FIRMA, SALUDO } from './config.js';
+import { MENSAJE, FIRMA, SALUDO, CUENTA_MENSAJE, CUENTA_ABAJO, SANTA_MENSAJE, CANCION_ARBOL, CANCION_SANTA } from './config.js';
+import { MODO, FORZADO, FECHAS, avance, modoPorFecha } from './fechas.js';
+import { createSanta, SANTA_W, SANTA_H, SANTA_LOOP, SANTA_CW, SANTA_CH } from './santa.js';
 
 // 'HOLA MUNDO' -> 'H O L A   M U N D O'
 const spaced = s => [...s].join(' ');
@@ -17,8 +19,14 @@ let bgStars = [], flakes = [];
 let t = reduce ? 10 : 0, angle = 0.4, dragA = 0, last = performance.now();
 let paused = false, lightsOn = true, snowOn = !reduce, fps = 60;
 const spin = reduce ? 0.12 : 0.42;
-let waiting = true;   // hasta que se toca "Toca para empezar", el árbol no crece
+// qué se ve: cuenta regresiva (árbol a medio crecer), el árbol completo, o Santa
+const countdown = MODO === 'cuenta';
+let scene = MODO === 'santa' ? 'santa' : 'arbol';
+let waiting = !countdown;   // hasta que se toca "Toca para empezar", nada avanza (la cuenta regresiva no lleva música)
 let heartHit = null;  // dónde está el ♥ del mensaje en este cuadro (para tocarlo y lanzar fuegos)
+// en la cuenta regresiva el árbol crece hasta donde va según los días que faltan (sin regalos ni mensaje)
+const tTarget = 1.2 + 4.6 * avance();
+let santa = null, santaAt = -1, santaLast = 0;
 
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -60,6 +68,8 @@ function frame(now){
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   fps += ((dt > 0 ? 1/dt : 60) - fps) * 0.05;
   if (!paused) { if (!waiting) t += dt; angle += spin * dt; }
+  if (scene === 'santa') { santaFrame(dt); tail(dt, 0, 0); return; }
+  const tg = countdown ? Math.min(t, tTarget) : t;   // tiempo de crecimiento
   const a = angle + dragA, ca = Math.cos(a), sa = Math.sin(a);
   const pitch = 0.14, cp = Math.cos(pitch), sp = Math.sin(pitch);
   const availH = H - 46;
@@ -68,12 +78,12 @@ function frame(now){
   const cx = W / 2, cy = baseY - 0.5 * S * cp;
   const D = 3.2;
 
-  const grow = ease(clamp(t / 2.8, 0, 1));
-  const garl = clamp((t - 2.2) / 2.2, 0, 1);
-  const baubA = clamp((t - 3.8) / 1.4, 0, 1);
-  const lightA = clamp((t - 4.8) / 1.4, 0, 1);
-  const giftA = clamp((t - 6.0) / 1.4, 0, 1);
-  const textA = clamp((t - 7.2) / 1.6, 0, 1);
+  const grow = ease(clamp(tg / 2.8, 0, 1));
+  const garl = clamp((tg - 2.2) / 2.2, 0, 1);
+  const baubA = clamp((tg - 3.8) / 1.4, 0, 1);
+  const lightA = clamp((tg - 4.8) / 1.4, 0, 1);
+  const giftA = clamp((tg - 6.0) / 1.4, 0, 1);
+  const textA = countdown ? 0 : clamp((tg - 7.2) / 1.6, 0, 1);
 
   heartHit = null;
   zb.fill(1e9); ty.fill(-1); cnt.fill(0);
@@ -211,84 +221,31 @@ function frame(now){
   }
 
   // texto de felicitación
+  if (countdown) drawCountdown(cx, baseY, S);
   if (textA > 0) {
-    const TC = ['#ff4d5e', '#ffd34d', '#4fe07f'];
-    // latido "pum-pum": dos golpes seguidos y una pausa, cada 1.1 s
-    const hp = (t % 1.1) / 1.1;
-    const thump = (c, w) => Math.exp(-(((hp - c) / w) ** 2));
-    const beat = Math.min(1, thump(0.08, 0.05) + 0.7 * thump(0.28, 0.06));
-    const heart = `rgb(255,${50 + Math.round(70*beat)},${80 + Math.round(50*beat)})`;
-    // dibuja una línea centrada, letra por letra, con tamaño y fila propios
-    const drawLine = (msg, size, yPx, shown, n0) => {
-      ctx.font = `bold ${size}px ${FONT}`;
-      const adv = ctx.measureText('M').width;
-      const x0 = cx - (msg.length * adv) / 2;
-      let n = n0;
-      for (let q = 0; q < shown; q++) {
-        if (msg[q] === ' ') continue;
-        let col = TC[(n + Math.floor(t * 2)) % 3]; n++;
-        ctx.shadowBlur = size * 0.6;
-        if (msg[q] === '♥') {
-          // el corazón crece en cada golpe y vuelve a su tamaño, centrado en su lugar
-          const hs = size * (1 + 0.5 * beat);
-          ctx.save();
-          ctx.font = `bold ${hs}px ${FONT}`;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillStyle = heart; ctx.shadowColor = heart; ctx.shadowBlur = size * (0.6 + 1.4 * beat);
-          ctx.fillText('♥', x0 + q*adv + adv/2, yPx + size/2); letters++;
-          // zona tocable generosa (mínimo 24 px de radio para dedos en celular)
-          heartHit = { x: x0 + q*adv + adv/2, y: yPx + size/2, r: Math.max(24, size * 1.1) };
-          ctx.restore();
-          continue;
-        }
-        ctx.fillStyle = col; ctx.shadowColor = col;
-        ctx.fillText(msg[q], x0 + q*adv, yPx); letters++;
-      }
-      return n;
-    };
     ctx.save();
     ctx.textBaseline = 'top';
 
     // abajo: MERRY CHRISTMAS 2026 (como antes)
     const merry = spaced(SALUDO);
     const rB = Math.min(rows - 1, Math.round((baseY + S*0.075) / chh));
-    drawLine(merry, Math.max(11, fs * 1.4), rB * chh, Math.ceil(merry.length * textA), 0);
+    drawLine(merry, Math.max(11, fs * 1.4), rB * chh, Math.ceil(merry.length * textA), 0, cx);
 
     // arriba: mensaje para Rocío, más grande
     const loveA = clamp((t - 8.4) / 2.2, 0, 1);
-    if (loveA > 0) {
-      const top = MENSAJE.map(spaced);
-      ctx.font = `bold 10px ${FONT}`;
-      const perPx = ctx.measureText('M').width / 10;            // ancho por px de fuente
-      const big = Math.max(11, Math.min(28, (W * 0.92) / (Math.max(...top.map(l => l.length)) * perPx)));
-      const total = top.reduce((n, l) => n + l.length, 0);
-      let budget = Math.ceil(total * loveA);
-      let y = 22;
-      let n = 0;
-      top.forEach((msg, li) => {
-        const shown = Math.min(msg.length, budget); budget -= shown;
-        n = drawLine(msg, big, y, shown, n);
-        y += big * 1.6;
-      });
-      // firma
-      const signA = clamp((t - 8.4 - 2.4) / 1.2, 0, 1);
-      if (signA > 0) {
-        const sig = FIRMA;
-        const ss = Math.max(11, Math.round(big * 0.6));
-        ctx.font = `${ss}px ${FONT}`;
-        ctx.globalAlpha = signA;
-        ctx.fillStyle = '#ffe6a3'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = ss * 0.5;
-        const wSig = ctx.measureText(sig).width;
-        ctx.fillText(sig, cx - wSig / 2, y + ss * 0.1);
-        ctx.globalAlpha = 1;
-        letters += sig.length - 2;
-      }
-    }
+    if (loveA > 0) drawTopMessage(MENSAJE, loveA, clamp((t - 8.4 - 2.4) / 1.2, 0, 1), cx);
     ctx.restore();
   }
 
-  // nieve cayendo
-  if (snowOn) {
+  tail(dt, letters, lit);
+}
+
+// lo que se dibuja encima en cualquier escena: nieve, fuegos, volumen, HUD y el siguiente cuadro
+function tail(dt, letters, lit){
+  const availH = H - 46;
+  // nieve cayendo (la escena de Santa ya trae su propia nieve)
+  if (snowOn && scene !== 'santa') {
+    ctx.font = `bold ${fs}px ${FONT}`; ctx.textBaseline = 'top';
     for (const f of flakes) {
       if (!paused) {
         f.y += f.v * dt; f.d += dt;
@@ -312,8 +269,131 @@ function frame(now){
     audio.volume = (isFinite(d) && d > 10) ? 0.85 * clamp(Math.min(ct / 1.5, (d - ct) / 3), 0.05, 1) : 0.85;
   }
 
-  hud(a, letters, lit);
+  // la cuenta regresiva llegó a cero con la página abierta: se recarga para mostrar la sorpresa
+  if (!FORZADO && modoPorFecha() !== MODO) { location.reload(); return; }
+
+  hud(0, letters, lit);
   requestAnimationFrame(frame);
+}
+
+// --- textos
+const TC = ['#ff4d5e', '#ffd34d', '#4fe07f'];
+// latido "pum-pum": dos golpes seguidos y una pausa, cada 1.1 s
+function heartBeat(){
+  const hp = (t % 1.1) / 1.1;
+  const thump = (c, w) => Math.exp(-(((hp - c) / w) ** 2));
+  return Math.min(1, thump(0.08, 0.05) + 0.7 * thump(0.28, 0.06));
+}
+// dibuja una línea centrada en cx, letra por letra, con tamaño y fila propios
+function drawLine(msg, size, yPx, shown, n0, cx){
+  const beat = heartBeat();
+  const heart = `rgb(255,${50 + Math.round(70*beat)},${80 + Math.round(50*beat)})`;
+  ctx.font = `bold ${size}px ${FONT}`;
+  const adv = ctx.measureText('M').width;
+  const x0 = cx - (msg.length * adv) / 2;
+  let n = n0;
+  for (let q = 0; q < shown; q++) {
+    if (msg[q] === ' ') continue;
+    const col = TC[(n + Math.floor(t * 2)) % 3]; n++;
+    ctx.shadowBlur = size * 0.6;
+    if (msg[q] === '♥') {
+      // el corazón crece en cada golpe y vuelve a su tamaño, centrado en su lugar
+      const hs = size * (1 + 0.5 * beat);
+      ctx.save();
+      ctx.font = `bold ${hs}px ${FONT}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = heart; ctx.shadowColor = heart; ctx.shadowBlur = size * (0.6 + 1.4 * beat);
+      ctx.fillText('♥', x0 + q*adv + adv/2, yPx + size/2);
+      // zona tocable generosa (mínimo 24 px de radio para dedos en celular)
+      heartHit = { x: x0 + q*adv + adv/2, y: yPx + size/2, r: Math.max(24, size * 1.1) };
+      ctx.restore();
+      continue;
+    }
+    ctx.fillStyle = col; ctx.shadowColor = col;
+    ctx.fillText(msg[q], x0 + q*adv, yPx);
+  }
+  return n;
+}
+// tamaño del mensaje de arriba: lo más grande que quepa a lo ancho
+function topSize(lines){
+  ctx.font = `bold 10px ${FONT}`;
+  const perPx = ctx.measureText('M').width / 10;
+  return Math.max(11, Math.min(28, (W * 0.92) / (Math.max(...lines.map(l => l.length)) * perPx)));
+}
+// mensaje grande de arriba + firma; devuelve dónde termina (y en px)
+function drawTopMessage(lines, shownA, signA, cx){
+  const top = lines.map(spaced);
+  const big = topSize(top);
+  const total = top.reduce((n, l) => n + l.length, 0);
+  let budget = Math.ceil(total * shownA), y = 22, n = 0;
+  ctx.save(); ctx.textBaseline = 'top';
+  top.forEach(msg => {
+    const shown = Math.min(msg.length, budget); budget -= shown;
+    n = drawLine(msg, big, y, shown, n, cx);
+    y += big * 1.6;
+  });
+  const ss = Math.max(11, Math.round(big * 0.6));
+  if (signA > 0) {
+    ctx.font = `${ss}px ${FONT}`;
+    ctx.globalAlpha = signA;
+    ctx.fillStyle = '#ffe6a3'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = ss * 0.5;
+    ctx.fillText(FIRMA, cx - ctx.measureText(FIRMA).width / 2, y + ss * 0.1);
+  }
+  ctx.restore();
+  return y + ss * 1.6;
+}
+
+// cuenta regresiva: mensaje arriba, días/horas/minutos/segundos y la cita abajo
+function drawCountdown(cx, baseY, S){
+  const A = clamp(t / 2, 0, 1);
+  const y = drawTopMessage(CUENTA_MENSAJE, A, 0, cx) - 6;
+  const ms = Math.max(0, FECHAS.arbol - Date.now());
+  const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60;
+  const p2 = v => String(v).padStart(2, '0');
+  const txt = `${d} ${d === 1 ? 'DÍA' : 'DÍAS'}  ${p2(h)}:${p2(m)}:${p2(s)}`;
+  const size = Math.round(topSize(CUENTA_MENSAJE.map(spaced)) * 1.35);
+  ctx.save();
+  ctx.globalAlpha = clamp((t - 1.5) / 1, 0, 1);
+  ctx.font = `bold ${size}px ${FONT}`; ctx.textBaseline = 'top';
+  ctx.fillStyle = '#ffdc66'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = size * 0.7;
+  ctx.fillText(txt, cx - ctx.measureText(txt).width / 2, y);
+  ctx.restore();
+  // abajo, donde el 24 dirá MERRY CHRISTMAS
+  const low = spaced(CUENTA_ABAJO);
+  const rB = Math.min(rows - 1, Math.round((baseY + S*0.075) / chh));
+  ctx.save(); ctx.textBaseline = 'top';
+  drawLine(low, Math.max(11, Math.min(fs * 1.4, (W * 0.92) / (low.length * 0.6))), rB * chh, Math.ceil(low.length * clamp((t - 2.5) / 2, 0, 1)), 0, cx);
+  ctx.restore();
+}
+
+// --- escena de Santa: mensaje arriba y la animación debajo, centrada
+const barEl = document.querySelector('.bar');
+function santaFrame(dt){
+  if (!santa) santa = createSanta(FONT);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, W, H);
+  // alto real de la barra de botones (en celular se acomoda en varias líneas)
+  const cx = W / 2, availH = H - Math.max(46, barEl.offsetHeight + 4);
+  heartHit = null;
+  // reserva el alto del mensaje aunque todavía no aparezca, para que la escena no brinque
+  const big = topSize(SANTA_MENSAJE.map(spaced));
+  const topH = 22 + SANTA_MENSAJE.length * big * 1.6 + Math.max(11, big * 0.6) * 1.6 + 6;
+  // tamaño de celda: que la escena original quepa completa debajo del mensaje;
+  // luego la cuadrícula crece hasta cubrir toda la pantalla (más cielo arriba, más bosque a los lados)
+  const k = Math.min(W / SANTA_W, (availH - topH) / SANTA_H);
+  const cwp = SANTA_CW * k, chp = SANTA_CH * k;
+  const cols = Math.ceil(W / cwp), rws = Math.ceil(availH / chp);
+  santa.layout(cols, rws, Math.ceil(topH / chp));
+  const dw = cols * cwp, dh = rws * chp;
+  const dx = (W - dw) / 2, dy = availH - dh;
+  // la escena se calcula a 30 cuadros por segundo, como el original
+  const ts = t % SANTA_LOOP;
+  if (santaAt < 0 || (!paused && Math.abs(t - santaLast) >= 1 / 30) || (t < santaLast)) {
+    const sc = cwp * dpr > SANTA_CW * 1.3 ? 2 : 1;
+    santa.render(ts, sc); santaLast = t; santaAt = ts;
+  }
+  santa.draw(ctx, dx, dy, dw, dh);
+  if (!waiting) drawTopMessage(SANTA_MENSAJE, clamp((t - 0.8) / 2, 0, 1), clamp((t - 3) / 1.2, 0, 1), cx);
 }
 
 // --- fuegos artificiales: cohetes que suben y estallan en chispas de caracteres
@@ -453,12 +533,12 @@ audio.preload = 'auto';                 // empieza a descargar desde que abre la
 audio.loop = true;
 audio.volume = 0.85;
 audio.setAttribute('playsinline', '');
-audio.src = './george_michael_careless_whisper.mp3';
-audio.load();
+const songFor = sc => sc === 'santa' ? CANCION_SANTA : CANCION_ARBOL;
+if (!countdown) { audio.src = songFor(scene); audio.load(); }   // la cuenta regresiva va sin música
 const bMusic = document.getElementById('bMusic');
 const startScreen = document.getElementById('startScreen'), bStart = document.getElementById('bStart');
 function playAudio(){
-  if (audio.muted) return;
+  if (audio.muted || countdown) return;
   const p = audio.play();               // se llama directo dentro del toque: así lo permiten iPhone y Android
   if (p && p.catch) p.catch(() => {});
 }
@@ -483,6 +563,25 @@ function showStart(){
   BEGIN_EVENTS.forEach(ev => addEventListener(ev, begin));
 }
 bStart.onclick = begin;
+
+// del 25 en adelante se puede ir y venir entre Santa y el árbol, cada uno con su canción
+const bScene = document.getElementById('bScene'), fileLabel = document.querySelector('.bar .file');
+function syncScene(){
+  const isSanta = scene === 'santa';
+  fileLabel.textContent = countdown ? 'cuenta_regresiva.js' : isSanta ? 'santa_midnight_flight.js' : 'christmas_tree.js';
+  bScene.hidden = MODO !== 'santa';
+  bScene.textContent = isSanta ? 'Ver el árbol' : 'Ver a Santa';
+  bLights.hidden = bSnow.hidden = isSanta;
+  bMusic.hidden = countdown;
+  document.querySelector('.bar .hint').hidden = isSanta;
+  document.title = countdown ? 'Cuenta regresiva ♥' : isSanta ? '¡Feliz Navidad! ♥' : 'Árbol ASCII';
+}
+bScene.onclick = () => {
+  scene = scene === 'santa' ? 'arbol' : 'santa';
+  t = 0; paused = false; santaAt = -1;
+  audio.src = songFor(scene); playAudio();
+  syncScene(); sync();
+};
 document.getElementById('bFire').onclick = () => launchFireworks();
 bMusic.onclick = () => {
   audio.muted = !audio.muted;
@@ -514,7 +613,7 @@ const end = () => { dragX = null; cv.classList.remove('drag'); };
 cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
 addEventListener('resize', resize);
 
-const start = () => { resize(); sync(); showStart(); last = performance.now(); requestAnimationFrame(frame); };
+const start = () => { resize(); sync(); syncScene(); if (!countdown) showStart(); last = performance.now(); requestAnimationFrame(frame); };
 if (document.fonts && document.fonts.load) {
   Promise.race([document.fonts.load(`14px "JetBrains Mono"`), new Promise(r => setTimeout(r, 1200))]).then(start, start);
 } else start();
