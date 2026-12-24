@@ -29,6 +29,10 @@ const tTarget = 1.2 + 4.6 * avance();
 let santa = null, santaAt = -1, santaLast = 0;
 // margen inferior: los botones viven en un menú plegable, así la escena usa toda la pantalla
 const PAD = 10;
+// chispa en espiral (misma espiral que la guirnalda de geometry.js)
+const SPARK_UP = 3.2, GARL_Y0 = 0.18, GARL_DY = 0.75, GARL_TURNS = 5.5;
+let willowFired = false, willowPending = false;
+const willow = [], drips = [];
 
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -81,10 +85,13 @@ function frame(now){
   const D = 3.2;
 
   const grow = ease(clamp(tg / 2.8, 0, 1));
-  const garl = clamp((tg - 2.2) / 2.2, 0, 1);
-  const baubA = clamp((tg - 3.8) / 1.4, 0, 1);
-  const lightA = clamp((tg - 4.8) / 1.4, 0, 1);
+  // una chispa dorada sube en espiral arrastrando la guirnalda; los foquitos y las esferas
+  // se encienden cuando pasa a su altura, y al llegar a la punta se prende la estrella
+  const garl = clamp((tg - 2.2) / SPARK_UP, 0, 1);
+  const sparkY = GARL_Y0 + GARL_DY * garl;              // altura de la chispa (mundo)
   const giftA = clamp((tg - 6.0) / 1.4, 0, 1);
+  if (garl >= 1 && !willowFired) { willowFired = true; willowPending = true; }   // ¡medianoche! fuego dorado
+  if (tg < 2) willowFired = false;
   const textA = countdown ? 0 : clamp((tg - 7.2) / 1.6, 0, 1);
 
   heartHit = null;
@@ -94,9 +101,9 @@ function frame(now){
     const tp = p.type;
     if (tp === 0 && p.gy > grow * 1.0 + 0.01) continue;
     if (tp === 2 && p.u > garl) continue;
-    if (tp === 3 && (!lightsOn || lightA <= p.k)) continue;
+    if (tp === 3 && (!lightsOn || garl <= 0 || p.gy > sparkY)) continue;
     if (tp === 4 && grow <= 0) continue;
-    if (tp === 6 && baubA <= p.k) continue;
+    if (tp === 6 && (garl <= 0 || p.gy > sparkY + 0.015)) continue;
     if (tp === 7 && giftA <= p.k * 0.8) continue;
     const x = p.x*ca - p.z*sa, z = p.x*sa + p.z*ca;
     const yc = p.y - 0.5;
@@ -132,12 +139,15 @@ function frame(now){
     ctx.fillStyle = `rgba(214,226,240,${(b*0.55).toFixed(3)})`;
     ctx.fillText(st.ch, st.c*cw, st.r*chh);
   }
+  // el gran fuego dorado va detrás del árbol, como en una ventana de Nochebuena
+  if (willow.length) drawWillow(paused ? 0 : dt);
 
   const buckets = GREENS.map(() => []);
   const gold = GOLD.map(() => []);
   const trunk = TRUNK.map(() => []);
   const snow = SNOW.map(() => []);
   const lights = LCOL.map(() => []);
+  const hot = [];
   const byColor = new Map();
   const pushC = (col, x, y, c) => { let a = byColor.get(col); if (!a) byColor.set(col, a = []); a.push(x, y, c); };
   const tick = Math.floor(t * 5);
@@ -162,6 +172,8 @@ function frame(now){
       const bi = sparkle ? 3 : clamp(Math.round(L * 2.4), 0, 2);
       gold[bi].push(x, y, sparkle ? '*' : (pidb[idx] & 1 ? '~' : '-'));
     } else if (tp === 3) {
+      // recién encendido por la chispa: destello blanco un instante
+      if (garl < 1 && sparkY - p.gy < 0.05) { lit++; hot.push(x, y, '@'); continue; }
       const on = Math.sin(t * p.sp + p.ph) > -0.25;
       if (on) { lit++; lights[p.col].push(x, y, L > 0.45 ? '@' : 'o'); }
       else buckets[2].push(x, y, '.');
@@ -194,10 +206,64 @@ function frame(now){
   ctx.save();
   ctx.font = `bold ${fs}px ${FONT}`;
   lights.forEach((arr, i) => { ctx.shadowColor = LCOL[i]; ctx.shadowBlur = fs * 1.3; flush(arr, LCOL[i]); });
+  ctx.shadowColor = '#fff3c4'; ctx.shadowBlur = fs * 2.4; flush(hot, '#fffbe8');
   ctx.restore();
 
-  // estrella en la punta
-  if (grow > 0.97) {
+  // la chispa: cabeza brillante y estela sobre la espiral de la guirnalda
+  if (garl > 0 && garl < 1) {
+    const proj = u => {
+      const yb = GARL_Y0 + GARL_DY * u, phi = TAU * GARL_TURNS * u, rr = (1 - yb) * 0.40 + 0.027;
+      const px = Math.cos(phi) * rr, pz = Math.sin(phi) * rr;
+      const x = px*ca - pz*sa, z = px*sa + pz*ca, yc = yb - 0.5;
+      const y2 = yc*cp - z*sp, z2 = yc*sp + z*cp, s = D / (D + z2);
+      return [cx + x*s*S, cy - y2*s*S, z2];
+    };
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const big = Math.max(15, Math.round(fs * 2.6));
+    // halo de luz alrededor de la cabeza, para que se note aunque las letras sean chiquitas
+    {
+      const [hx, hy, hz] = proj(garl), hr = Math.max(22, fs * 4.5);
+      const gr = ctx.createRadialGradient(hx, hy, 0, hx, hy, hr);
+      const ha = hz > 0.05 ? 0.18 : 0.42;
+      gr.addColorStop(0, `rgba(255,225,150,${ha})`); gr.addColorStop(1, 'rgba(255,200,90,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, TAU); ctx.fill();
+    }
+    for (let k = 14; k >= 0; k--) {
+      const [x, y, z2] = proj(Math.max(0, garl - k * 0.0045));
+      const behind = z2 > 0.05 ? 0.35 : 1;           // detrás del árbol se ve más tenue
+      const f = 1 - k / 15;
+      ctx.globalAlpha = behind * (k === 0 ? 1 : 0.15 + 0.6 * f * f);
+      ctx.font = `bold ${k === 0 ? big : Math.max(8, Math.round(fs * (0.8 + 0.6 * f)))}px ${FONT}`;
+      ctx.fillStyle = k === 0 ? '#ffffff' : k < 4 ? '#fff0b0' : '#ffc94a';
+      ctx.shadowColor = '#ffd166'; ctx.shadowBlur = k === 0 ? big * 1.8 : fs;
+      ctx.fillText(k === 0 ? '*' : k < 5 ? '+' : '.', x + (k ? (Math.random() - 0.5) * fs * 0.4 : 0), y);
+    }
+    // chispitas que se desprenden y caen
+    if (!paused && Math.random() < 0.6) {
+      const [x, y] = proj(garl);
+      drips.push({ x, y, vx: (Math.random() - 0.5) * 30, vy: -10 - Math.random() * 20, life: 0.7 + Math.random() * 0.5, max: 1.2 });
+    }
+    ctx.restore();
+  }
+  if (drips.length) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.font = `bold ${fs}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = drips.length - 1; i >= 0; i--) {
+      const d = drips[i];
+      if (!paused) { d.life -= dt; d.vy += 120 * dt; d.x += d.vx * dt; d.y += d.vy * dt; }
+      if (d.life <= 0) { drips.splice(i, 1); continue; }
+      ctx.globalAlpha = Math.min(1, d.life / d.max * 1.6);
+      ctx.fillStyle = d.life > 0.6 ? '#fff0b0' : '#ffb347';
+      ctx.fillText(d.life > 0.5 ? '+' : '.', d.x, d.y);
+    }
+    ctx.restore();
+  }
+
+  // estrella en la punta: se prende cuando la chispa llega
+  if (grow > 0.97 && garl >= 1) {
     const yc = 1.06 - 0.5, y2 = yc*cp, z2 = yc*sp, s = D/(D+z2);
     const c = Math.round(cx / cw), r = Math.round((cy - y2*s*S) / chh);
     const pulse = 0.6 + 0.4*Math.sin(t*3);
@@ -206,8 +272,11 @@ function frame(now){
       ['   #*#   ', ' *#@@@#* ', '  ##@##  ', '  #@#@#  ', '   *#*   ']
     ];
     const fr = frames[Math.floor(t*2.5) % 2];
-    const k2 = 1.7, sfs = fs * k2, scw = cw * k2, sch = chh * k2;   // estrella a mayor escala
+    // al prenderse da un "golpe": nace más grande y se asienta en medio segundo
+    const starAge = tg - (2.2 + SPARK_UP);
+    const k2 = 1.7 * (1 + 0.7 * Math.exp(-Math.max(0, starAge) * 5)), sfs = fs * k2, scw = cw * k2, sch = chh * k2;
     const sx = c * cw + cw / 2 - 4.5 * scw, sy = r * chh - 3.6 * sch;
+    if (willowPending) { willowPending = false; launchWillow(c * cw + cw / 2, sy + 2 * sch); }
     ctx.save();
     ctx.font = `bold ${sfs}px ${FONT}`;
     ctx.shadowColor = '#ffd166'; ctx.shadowBlur = sfs * (1 + pulse);
@@ -444,6 +513,52 @@ function burst(r){
     for (let i = 0; i < 120; i++) addSpark(r, rnd(), S * fill(), 1.5 + Math.random() * 0.9, r.pal[0], r.pal[1]);
     for (let i = 0; i < 35; i++) addSpark(r, rnd(), S * 0.3 * Math.random(), 1.2, r.pal2[0], r.pal2[1]);
   }
+}
+
+// gran fuego dorado tipo sauce: se abre detrás de la estrella y sus chispas caen como ramas largas
+function launchWillow(x, y){
+  const S0 = (H - PAD) * 0.36;
+  flashes.push({ x, y, life: 0.6, max: 0.6, rad: S0 * 1.1 });
+  const n = Math.round(Math.min(340, Math.max(180, W * H / 2200)));
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * TAU, sp = S0 * (0.45 + 0.55 * Math.sqrt(Math.random())) * 1.6;
+    const life = 3.4 + Math.random() * 1.6;
+    willow.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.85 - S0 * 0.25, life, max: life, trail: [], tick: 0,
+      hot: Math.random() < 0.15 });   // algunas chispas más claras, casi blancas
+  }
+}
+function drawWillow(dt){
+  const g = (H - PAD) * 0.13;
+  const size = Math.max(9, Math.round(fs * 1.35));
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.font = `bold ${size}px ${FONT}`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = willow.length - 1; i >= 0; i--) {
+    const s = willow[i];
+    s.life -= dt;
+    if (s.life <= 0) { willow.splice(i, 1); continue; }
+    if (dt > 0) {
+      const drag = Math.pow(0.18, dt);              // se frenan rápido y luego caen despacio
+      s.vx *= drag; s.vy = s.vy * drag + g * dt;
+      if (++s.tick % 2 === 0) { s.trail.push(s.x, s.y); if (s.trail.length > 44) s.trail.splice(0, 2); }
+      s.x += s.vx * dt; s.y += s.vy * dt;
+    }
+    const k = s.life / s.max;
+    const a = Math.min(1, k * 1.8) * (k < 0.3 && Math.random() < 0.4 ? 0.3 : 1);   // chisporrotea al final
+    // rama: del dorado oscuro (lo más viejo) al dorado claro (cerca de la cabeza)
+    const L = s.trail.length;
+    for (let j = 0; j < L; j += 2) {
+      const f = (j + 2) / (L + 2);
+      ctx.globalAlpha = a * f * 0.55;
+      ctx.fillStyle = f > 0.75 ? '#ffd966' : f > 0.4 ? '#e8a530' : '#a8650f';
+      ctx.fillText(f > 0.7 ? '|' : f > 0.35 ? ':' : '.', s.trail[j], s.trail[j + 1]);
+    }
+    ctx.globalAlpha = a;
+    ctx.fillStyle = k > 0.85 ? '#ffffff' : s.hot ? '#fff3c4' : '#ffcf5a';
+    ctx.fillText(k > 0.6 ? '*' : '+', s.x, s.y);
+  }
+  ctx.restore();
 }
 
 function drawFireworks(dt){
