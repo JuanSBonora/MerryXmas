@@ -1,7 +1,9 @@
 import './style.css';
 import { TAU, rng, P, LCOL, RAMP, GREENS, GOLD, TRUNK, SNOW, TRUNK_CH, SNOW_CH } from './geometry.js';
-import { MENSAJE, FIRMA, SALUDO, CUENTA_MENSAJE, CUENTA_ABAJO, SANTA_MENSAJE, CANCION_ARBOL, CANCION_SANTA, FOTO, FOTO_TEXTO } from './config.js';
-import { MODO, FORZADO, FECHAS, avance, modoPorFecha } from './fechas.js';
+import { MENSAJE, FIRMA, SALUDO, CUENTA_MENSAJE, CUENTA_ABAJO, SANTA_MENSAJE, CANCION_ARBOL, CANCION_SANTA, FOTO, FOTO_TEXTO,
+         ANIO_CUENTA, ANIO_CUENTA_SUB, ANIO_MENSAJE, ANIO_SUB, CANCION_ANIO } from './config.js';
+import { MODO, FORZADO, FECHAS, ANIO_NUEVO, avance, modoPorFecha } from './fechas.js';
+import { createAnio, ANIO_BREAK } from './anio.js';
 import { createSanta, SANTA_W, SANTA_H, SANTA_LOOP, SANTA_CW, SANTA_CH } from './santa.js';
 
 // 'HOLA MUNDO' -> 'H O L A   M U N D O'
@@ -21,7 +23,7 @@ let paused = false, lightsOn = true, snowOn = !reduce, fps = 60;
 const spin = reduce ? 0.12 : 0.42;
 // qué se ve: cuenta regresiva (árbol a medio crecer), el árbol completo, o Santa
 const countdown = MODO === 'cuenta';
-let scene = MODO === 'santa' ? 'santa' : 'arbol';
+let scene = MODO === 'santa' || MODO === 'anio' ? MODO : 'arbol';
 let waiting = !countdown;   // hasta que se toca "Toca para empezar", nada avanza (la cuenta regresiva no lleva música)
 let heartHit = null;  // dónde está el ♥ del mensaje en este cuadro (para tocarlo y lanzar fuegos)
 // en la cuenta regresiva el árbol crece hasta donde va según los días que faltan (sin regalos ni mensaje)
@@ -75,6 +77,7 @@ function frame(now){
   fps += ((dt > 0 ? 1/dt : 60) - fps) * 0.05;
   if (!paused) { if (!waiting) t += dt; angle += spin * dt; }
   if (scene === 'santa') { santaFrame(dt); tail(dt, 0, 0); return; }
+  if (scene === 'anio') { anioFrame(dt); tail(dt, 0, 0); return; }
   const tg = countdown ? Math.min(t, tTarget) : t;   // tiempo de crecimiento
   const a = angle + dragA, ca = Math.cos(a), sa = Math.sin(a);
   const pitch = 0.14, cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -315,7 +318,7 @@ function frame(now){
 function tail(dt, letters, lit){
   const availH = H - PAD;
   // nieve cayendo (la escena de Santa ya trae su propia nieve)
-  if (snowOn && scene !== 'santa') {
+  if (snowOn && scene === 'arbol') {
     ctx.font = `bold ${fs}px ${FONT}`; ctx.textBaseline = 'top';
     for (const f of flakes) {
       if (!paused) {
@@ -389,10 +392,10 @@ function drawLine(msg, size, yPx, shown, n0, cx){
 function topSize(lines){
   ctx.font = `bold 10px ${FONT}`;
   const perPx = ctx.measureText('M').width / 10;
-  return Math.max(11, Math.min(28, (W * 0.92) / (Math.max(...lines.map(l => l.length)) * perPx)));
+  return Math.max(8, Math.min(28, (W * 0.92) / (Math.max(...lines.map(l => l.length)) * perPx)));
 }
 // mensaje grande de arriba + firma; devuelve dónde termina (y en px)
-function drawTopMessage(lines, shownA, signA, cx){
+function drawTopMessage(lines, shownA, signA, cx, sign = FIRMA){
   const top = lines.map(spaced);
   const big = topSize(top);
   const total = top.reduce((n, l) => n + l.length, 0);
@@ -408,7 +411,7 @@ function drawTopMessage(lines, shownA, signA, cx){
     ctx.font = `${ss}px ${FONT}`;
     ctx.globalAlpha = signA;
     ctx.fillStyle = '#ffe6a3'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = ss * 0.5;
-    ctx.fillText(FIRMA, cx - ctx.measureText(FIRMA).width / 2, y + ss * 0.1);
+    ctx.fillText(sign, cx - ctx.measureText(sign).width / 2, y + ss * 0.1);
   }
   ctx.restore();
   return y + ss * 1.6;
@@ -467,6 +470,71 @@ function santaFrame(dt){
   // dónde están los regalos tocables, en pixeles (zona generosa para dedos)
   giftHits = santa.gifts().map(([c, r]) => ({ x: dx + (c + 0.5) * cwp, y: dy + (r + 0.5) * chp, r: Math.max(30, 6 * cwp) }));
   if (!waiting) drawTopMessage(SANTA_MENSAJE, clamp((t - 0.8) / 2, 0, 1), clamp((t - 3) / 1.2, 0, 1), cx);
+}
+
+// --- escena de Año Nuevo: cuenta regresiva a la medianoche y luego el gran espectáculo
+let anio = null, anioT = 0, anioShow = false, anioBoomed = false;
+const withYear = s => s.replace('{AÑO}', ANIO_NUEVO);
+function resetAnio(){ anioT = 0; anioShow = false; anioBoomed = false; if (anio) anio.reset(); }
+function anioFrame(dt){
+  if (!anio) anio = createAnio(FONT, cv);
+  const cx = W / 2, availH = H - PAD;
+  heartHit = null;
+  const msg = withYear(anioShow ? ANIO_MENSAJE : ANIO_CUENTA);
+  const big = topSize([spaced(msg)]);
+  anio.layout(W, H, availH, fs, cw, chh, dpr, 22 + big * 1.6 + Math.max(11, big * 0.6) * 1.6 + 8);
+  const ms = FECHAS.nuevo - Date.now();
+  const run = !paused && !waiting;
+  // el cohete sale 2.2 s antes de las 12 para que estalle justo a la medianoche;
+  // si abre la página ya pasada la medianoche, el espectáculo empieza desde el cohete
+  if (!anioShow && !waiting && ms <= ANIO_BREAK * 1000) {
+    anioShow = true;
+    anioT = ms > 0 ? ANIO_BREAK - ms / 1000 : 0;
+  }
+  if (run && anioShow) anioT += dt;
+  const boom = anio.draw(ctx, paused ? 0 : dt, t, anioShow ? anioT : -1, !anioShow || anioT % 22 > 15);
+  // con el primer estallido la canción vuelve a empezar, para que arranque junto con el fuego
+  if (boom && !anioBoomed) { anioBoomed = true; if (!audio.paused) restartAudio(); }
+  if (waiting) return;
+  const { cy, R, horizonY } = anio.geo();
+  if (!anioShow) {
+    drawTopMessage([msg], clamp(t / 2, 0, 1), clamp((t - 2) / 1.2, 0, 1), cx, ANIO_CUENTA_SUB);
+  } else {
+    drawTopMessage([msg], clamp((anioT - ANIO_BREAK - 0.6) / 2, 0, 1), clamp((anioT - ANIO_BREAK - 2.8) / 1.2, 0, 1), cx);
+    // abajo, sobre el agua: el deseo para el año que empieza, letra por letra
+    const sub = ANIO_SUB, n = Math.ceil(sub.length * clamp((anioT - ANIO_BREAK - 3.5) / 2.5, 0, 1));
+    if (n > 0) {
+      const ssz = Math.max(11, Math.min(fs * 2, (W * 0.9) / (sub.length * 0.6)));
+      ctx.save();
+      ctx.font = `italic ${ssz}px ${FONT}`; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffe6a3'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = ssz * 0.8;
+      const wTot = ctx.measureText(sub).width;
+      ctx.fillText(sub.slice(0, n), cx - wTot / 2, horizonY + (availH - horizonY) * 0.5);
+      ctx.restore();
+    }
+  }
+  // reloj hasta la medianoche; los últimos 10 segundos, números gigantes que laten
+  if (ms > 0) {
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (ms <= 10000) {
+      const n = Math.ceil(ms / 1000), f = (ms % 1000) / 1000;
+      const sz = R * 0.9 * (0.85 + 0.35 * f);
+      ctx.font = `bold ${sz}px ${FONT}`;
+      ctx.globalAlpha = 0.35 + 0.65 * f;
+      ctx.fillStyle = TC[n % 3]; ctx.shadowColor = TC[n % 3]; ctx.shadowBlur = sz * 0.25;
+      ctx.fillText(String(n), cx, cy);
+    } else {
+      const h = Math.floor(ms / 36e5), m = Math.floor(ms / 6e4) % 60, s = Math.floor(ms / 1e3) % 60;
+      const p2 = v => String(v).padStart(2, '0');
+      const sz = Math.round(big * 1.7);
+      ctx.globalAlpha = clamp((t - 1.5) / 1, 0, 1);
+      ctx.font = `bold ${sz}px ${FONT}`;
+      ctx.fillStyle = '#ffdc66'; ctx.shadowColor = '#ffb020'; ctx.shadowBlur = sz * 0.7;
+      ctx.fillText(`${p2(h)}:${p2(m)}:${p2(s)}`, cx, cy);
+    }
+    ctx.restore();
+  }
 }
 
 // --- fuegos artificiales: cohetes que suben y estallan en chispas de caracteres
@@ -644,7 +712,7 @@ const sync = () => {
 bPause.onclick = () => { paused = !paused; sync(); };
 bLights.onclick = () => { lightsOn = !lightsOn; sync(); };
 bSnow.onclick = () => { snowOn = !snowOn; sync(); };
-bReplay.onclick = () => { t = 0; paused = false; restartAudio(); sync(); };
+bReplay.onclick = () => { t = 0; paused = false; resetAnio(); restartAudio(); sync(); };
 
 // --- música: se intenta reproducir al cargar; si el navegador lo bloquea, se pide un toque
 const audio = new Audio();
@@ -652,7 +720,7 @@ audio.preload = 'auto';                 // empieza a descargar desde que abre la
 audio.loop = true;
 audio.volume = 0.85;
 audio.setAttribute('playsinline', '');
-const songFor = sc => sc === 'santa' ? CANCION_SANTA : CANCION_ARBOL;
+const songFor = sc => sc === 'santa' ? CANCION_SANTA : sc === 'anio' ? CANCION_ANIO : CANCION_ARBOL;
 if (!countdown) { audio.src = songFor(scene); audio.load(); }   // la cuenta regresiva va sin música
 const bMusic = document.getElementById('bMusic');
 const startScreen = document.getElementById('startScreen'), bStart = document.getElementById('bStart');
@@ -683,20 +751,22 @@ function showStart(){
 }
 bStart.onclick = begin;
 
-// del 25 en adelante se puede ir y venir entre Santa y el árbol, cada uno con su canción
+// del 25 en adelante se puede ir y venir entre las escenas ya abiertas, cada una con su canción
 const bScene = document.getElementById('bScene');
+const SCENES = MODO === 'anio' ? ['anio', 'arbol', 'santa'] : MODO === 'santa' ? ['santa', 'arbol'] : [scene];
+const SCENE_NAME = { arbol: 'Ver el árbol', santa: 'Ver a Santa', anio: 'Ver Año Nuevo' };
+const nextScene = () => SCENES[(SCENES.indexOf(scene) + 1) % SCENES.length];
 function syncScene(){
-  const isSanta = scene === 'santa';
-  bScene.hidden = MODO !== 'santa';
-  bScene.textContent = isSanta ? 'Ver el árbol' : 'Ver a Santa';
-  bLights.hidden = bSnow.hidden = isSanta;
+  bScene.hidden = SCENES.length < 2;
+  bScene.textContent = SCENE_NAME[nextScene()];
+  bLights.hidden = bSnow.hidden = scene !== 'arbol';
   bMusic.hidden = countdown;
-  document.querySelector('.bar .hint').hidden = isSanta;
-  document.title = countdown ? 'Cuenta regresiva ♥' : isSanta ? '¡Feliz Navidad! ♥' : 'Árbol ASCII';
+  document.querySelector('.bar .hint').hidden = scene !== 'arbol';
+  document.title = countdown ? 'Cuenta regresiva ♥' : scene === 'santa' ? '¡Feliz Navidad! ♥' : scene === 'anio' ? '¡Feliz Año Nuevo! ♥' : 'Árbol ASCII';
 }
 bScene.onclick = () => {
-  scene = scene === 'santa' ? 'arbol' : 'santa';
-  t = 0; paused = false; santaAt = -1;
+  scene = nextScene();
+  t = 0; paused = false; santaAt = -1; resetAnio();
   audio.src = songFor(scene); playAudio();
   syncScene(); sync();
 };
@@ -833,7 +903,7 @@ photo.addEventListener('click', e => {
 addEventListener('resize', () => { if (!photo.hidden && photoReady) layoutPhoto(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && !photo.hidden) hidePhoto(); });
 // precarga la foto unos segundos después de empezar, para que aparezca al instante
-if (MODO === 'santa') setTimeout(() => { if (!photoImg.getAttribute('src')) photoImg.src = FOTO; }, 4000);
+if (MODO === 'santa' || MODO === 'anio') setTimeout(() => { if (!photoImg.getAttribute('src')) photoImg.src = FOTO; }, 4000);
 
 cv.addEventListener('pointerdown', e => {
   if (!waiting && onGift(e)) { e.preventDefault(); showPhoto(); return; }   // tocar un regalo muestra la foto
