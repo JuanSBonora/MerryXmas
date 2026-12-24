@@ -27,6 +27,8 @@ let heartHit = null;  // dónde está el ♥ del mensaje en este cuadro (para to
 // en la cuenta regresiva el árbol crece hasta donde va según los días que faltan (sin regalos ni mensaje)
 const tTarget = 1.2 + 4.6 * avance();
 let santa = null, santaAt = -1, santaLast = 0;
+// margen inferior: los botones viven en un menú plegable, así la escena usa toda la pantalla
+const PAD = 10;
 
 function resize(){
   dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -72,7 +74,7 @@ function frame(now){
   const tg = countdown ? Math.min(t, tTarget) : t;   // tiempo de crecimiento
   const a = angle + dragA, ca = Math.cos(a), sa = Math.sin(a);
   const pitch = 0.14, cp = Math.cos(pitch), sp = Math.sin(pitch);
-  const availH = H - 46;
+  const availH = H - PAD;
   const S = Math.min(availH * 0.6, W * 1.25);
   const baseY = availH * 0.9;
   const cx = W / 2, cy = baseY - 0.5 * S * cp;
@@ -242,7 +244,7 @@ function frame(now){
 
 // lo que se dibuja encima en cualquier escena: nieve, fuegos, volumen, HUD y el siguiente cuadro
 function tail(dt, letters, lit){
-  const availH = H - 46;
+  const availH = H - PAD;
   // nieve cayendo (la escena de Santa ya trae su propia nieve)
   if (snowOn && scene !== 'santa') {
     ctx.font = `bold ${fs}px ${FONT}`; ctx.textBaseline = 'top';
@@ -367,14 +369,13 @@ function drawCountdown(cx, baseY, S){
 }
 
 // --- escena de Santa: mensaje arriba y la animación debajo, centrada
-const barEl = document.querySelector('.bar');
 let giftHits = [];
 function santaFrame(dt){
   if (!santa) santa = createSanta(FONT);
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, W, H);
   // alto real de la barra de botones (en celular se acomoda en varias líneas)
-  const cx = W / 2, availH = H - Math.max(46, barEl.offsetHeight + 4);
+  const cx = W / 2, availH = H - PAD;
   heartHit = null;
   // reserva el alto del mensaje aunque todavía no aparezca, para que la escena no brinque
   const big = topSize(SANTA_MENSAJE.map(spaced));
@@ -412,7 +413,7 @@ const pick = arr => arr[(Math.random() * arr.length) | 0];
 
 function launchFireworks(n = 7){
   if (rockets.length > 28) return;                      // evita amontonar demasiados si se presiona muchas veces
-  const availH = H - 46;
+  const availH = H - PAD;
   for (let i = 0; i < n; i++) {
     rockets.push({ x: W * (0.1 + 0.8 * Math.random()), y: availH, ty: availH * (0.1 + 0.32 * Math.random()),
       v: availH * (1 + 0.4 * Math.random()), delay: i * 0.3 + Math.random() * 0.15,
@@ -426,7 +427,7 @@ function addSpark(r, ang, sp, life, col, hot, opts = {}){
 }
 
 function burst(r){
-  const S = (H - 46) * (0.26 + Math.random() * 0.1);   // qué tan grande se abre la explosión
+  const S = (H - PAD) * (0.26 + Math.random() * 0.1);   // qué tan grande se abre la explosión
   const rnd = () => Math.random() * TAU, fill = () => 0.3 + 0.7 * Math.sqrt(Math.random());
   flashes.push({ x: r.x, y: r.y, life: 0.25, max: 0.25, rad: S * 0.55 });
   if (r.kind === 'anillo') {
@@ -446,7 +447,7 @@ function burst(r){
 }
 
 function drawFireworks(dt){
-  const g = (H - 46) * 0.28;
+  const g = (H - PAD) * 0.28;
   const big = Math.max(12, Math.round(fs * 1.8));       // chispas más grandes que las letras del árbol
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';             // los colores se suman y brillan como luz
@@ -586,6 +587,20 @@ bScene.onclick = () => {
   syncScene(); sync();
 };
 document.getElementById('bFire').onclick = () => launchFireworks();
+
+// menú ☰: abre y cierra el panel de opciones; se cierra al elegir algo, al tocar la escena o con Esc
+const bMenu = document.getElementById('bMenu'), menu = document.getElementById('menu');
+function setMenu(open){
+  menu.classList.toggle('open', open);
+  bMenu.setAttribute('aria-expanded', open);
+  bMenu.textContent = open ? '✕' : '☰';
+  bMenu.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú');
+}
+bMenu.onclick = e => { e.stopPropagation(); setMenu(!menu.classList.contains('open')); };
+menu.addEventListener('click', e => { if (e.target.tagName === 'BUTTON') setTimeout(() => setMenu(false), 120); });
+addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+cv.addEventListener('pointerdown', () => setMenu(false));
+
 bMusic.onclick = () => {
   audio.muted = !audio.muted;
   if (audio.paused) playAudio();

@@ -13,7 +13,9 @@
 <body>
   <canvas id="c" aria-label="Árbol de Navidad en ASCII girando en 3D"></canvas>
   <div class="hud tr" id="timer">● t 00.00s</div>
-  <div class="bar">
+  <!-- menú plegable: un botón chiquito en la esquina; al tocarlo aparecen las opciones -->
+  <button id="bMenu" class="menu-btn" aria-label="Abrir menú" aria-expanded="false" aria-controls="menu">☰</button>
+  <div class="bar" id="menu">
     <span class="file">christmas_tree.js</span>
     <button id="bPause" aria-pressed="true" title="Espacio">Pausa</button>
     <button id="bLights" aria-pressed="true" title="L">Luces</button>
