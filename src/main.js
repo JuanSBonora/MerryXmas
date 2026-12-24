@@ -569,10 +569,9 @@ function showStart(){
 bStart.onclick = begin;
 
 // del 25 en adelante se puede ir y venir entre Santa y el árbol, cada uno con su canción
-const bScene = document.getElementById('bScene'), fileLabel = document.querySelector('.bar .file');
+const bScene = document.getElementById('bScene');
 function syncScene(){
   const isSanta = scene === 'santa';
-  fileLabel.textContent = countdown ? 'cuenta_regresiva.js' : isSanta ? 'santa_midnight_flight.js' : 'christmas_tree.js';
   bScene.hidden = MODO !== 'santa';
   bScene.textContent = isSanta ? 'Ver el árbol' : 'Ver a Santa';
   bLights.hidden = bSnow.hidden = isSanta;
@@ -704,11 +703,15 @@ function showPhoto(){
   photoT = 0; photoLast = performance.now();
   if (!photoAnim) photoAnim = requestAnimationFrame(drawPhoto);
   requestAnimationFrame(() => photo.classList.add('open'));
-  launchFireworks(5);
+  clearTimeout(photoHideTimer);
+  photoOpenedAt = performance.now();
 }
-function hidePhoto(){ photo.classList.remove('open'); setTimeout(() => { photo.hidden = true; }, 250); }
+let photoOpenedAt = 0, photoHideTimer = 0;
+function hidePhoto(){ photo.classList.remove('open'); photoHideTimer = setTimeout(() => { photo.hidden = true; }, 250); }
 // tocar la foto cambia entre ASCII y la foto real; tocar afuera (o la ✕) la cierra
 photo.addEventListener('click', e => {
+  // el mismo toque que abrió la foto suelta un "click" justo después: ese no cuenta
+  if (performance.now() - photoOpenedAt < 600) return;
   if (e.target === pcv || e.target === photoImg) { setReal(!showReal); return; }
   hidePhoto();
 });
@@ -718,7 +721,7 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && !photo.hidden) hide
 if (MODO === 'santa') setTimeout(() => { if (!photoImg.getAttribute('src')) photoImg.src = FOTO; }, 4000);
 
 cv.addEventListener('pointerdown', e => {
-  if (!waiting && onGift(e)) { showPhoto(); return; }          // tocar un regalo muestra la foto
+  if (!waiting && onGift(e)) { e.preventDefault(); showPhoto(); return; }   // tocar un regalo muestra la foto
   if (!waiting && onHeart(e)) { launchFireworks(); return; }   // tocar el ♥ lanza fuegos artificiales
   dragX = e.clientX; cv.setPointerCapture(e.pointerId); cv.classList.add('drag');
 });
